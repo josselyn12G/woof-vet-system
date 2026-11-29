@@ -2,6 +2,7 @@ import re
 import time
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.core import mail
 from django.contrib.auth.models import AnonymousUser
@@ -13,11 +14,18 @@ from django.urls import reverse
 from django.utils import timezone
 
 from citas.models import Calificacion, Cita, EstadoCita, Servicio
+from compartido.pruebas import con_cache
 from mascotas.tests import cedula_de_prueba, crear_mascota
 
 from .models import Ciudad, Pais, PerfilVeterinario, Provincia, Roles, Usuario
 from .validators import CEDULA_NO_VALIDA, validar_cedula
 from .services import PoliticaDeCuentas, UbicacionService, completar_login, iniciar_login_pendiente
+from .services.correo import bytes_del_logo, crear_correo, saludo
+from .services.doble_factor import MAX_INTENTOS_CODIGO
+
+
+# Lo que se reemplaza para simular que Gmail se cae (inyección de falla)
+SMTP_SEND = 'django.core.mail.EmailMultiAlternatives.send'
 
 
 def ubicacion(provincia='Pichincha', ciudad='Quito'):
@@ -77,6 +85,12 @@ class UsuarioModelTests(TestCase):
         sin_nombre = crear_usuario(username='luis', email='luis@woof.ec', cedula='0926687856')
         self.assertEqual(str(con_nombre), 'Ana Pérez')
         self.assertEqual(str(sin_nombre), 'luis')
+
+    def test_nombre_completo_es_el_que_se_muestra_en_todo_woof(self):
+        con_nombre = crear_usuario(first_name='Ana', last_name='Pérez')
+        sin_nombre = crear_usuario(username='luis', email='luis@woof.ec', cedula='0926687856')
+        self.assertEqual(con_nombre.nombre_completo, 'Ana Pérez')
+        self.assertEqual(sin_nombre.nombre_completo, 'luis')
 
 
 class LoginTests(TestCase):
@@ -264,6 +278,27 @@ class DobleFactorTests(TestCase):
     def setUp(self):
         self.usuario = crear_usuario()
 
+    def test_si_el_correo_del_codigo_falla_el_login_avisa_en_vez_de_caerse(self):
+        # Inyección de falla, como en el video: Gmail no responde al mandar el código
+        with patch(SMTP_SEND, side_effect=OSError('SMTP caído')), \
+                self.assertLogs('cuentas.services.doble_factor', level='ERROR'):
+            respuesta = self.client.post(reverse('cuentas:login'),
+                                         {'username': 'ana', 'password': 'Clave-segura-123'})
+        self.assertEqual(respuesta.status_code, 200)                 # vuelve al login, sin error 500
+        self.assertContains(respuesta, 'No pudimos enviarte el código')
+        self.assertNotIn('_auth_user_id', self.client.session)       # no entró sin el doble factor
+        for clave in ('pre_2fa_user', 'pre_2fa_next', 'codigo_2fa', 'codigo_2fa_vence'):
+            self.assertNotIn(clave, self.client.session)             # no queda un login a medias
+        self.assertRedirects(self.client.get(reverse('cuentas:verificar')), reverse('cuentas:login'))
+
+    def test_cuando_gmail_vuelve_el_login_funciona_normal(self):
+        with patch(SMTP_SEND, side_effect=OSError('SMTP caído')), \
+                self.assertLogs('cuentas.services.doble_factor', level='ERROR'):
+            self.client.post(reverse('cuentas:login'), {'username': 'ana', 'password': 'Clave-segura-123'})
+        respuesta = self.client.post(reverse('cuentas:login'), {'username': 'ana', 'password': 'Clave-segura-123'})
+        self.assertRedirects(respuesta, reverse('cuentas:verificar'))
+        self.assertEqual(len(mail.outbox), 1)
+
     def pasar_contrasena(self, siguiente=None):
         """Primer paso del login. Devuelve el código, leído del correo como lo haría la persona."""
         datos = {'username': 'ana', 'password': 'Clave-segura-123'}
@@ -300,6 +335,27 @@ class DobleFactorTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, 'El código es incorrecto o ya venció.')
         self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_despues_de_cinco_intentos_hay_que_volver_a_poner_la_contrasena(self):
+        codigo = self.pasar_contrasena()
+        incorrecto = '000000' if codigo != '000000' else '111111'
+        for _ in range(MAX_INTENTOS_CODIGO):
+            respuesta = self.client.post(reverse('cuentas:verificar'), {'codigo': incorrecto})
+            self.assertContains(respuesta, 'El código es incorrecto o ya venció.')
+        # El sexto intento, aunque sea el código correcto, ya no sirve
+        respuesta = self.client.post(reverse('cuentas:verificar'), {'codigo': codigo}, follow=True)
+        self.assertRedirects(respuesta, reverse('cuentas:login'))
+        self.assertContains(respuesta, 'Escribiste mal el código demasiadas veces')
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertNotIn('pre_2fa_user', self.client.session)
+
+    def test_un_codigo_nuevo_reinicia_los_intentos(self):
+        self.pasar_contrasena()
+        for _ in range(MAX_INTENTOS_CODIGO):
+            self.client.post(reverse('cuentas:verificar'), {'codigo': '999999'})
+        codigo = self.pasar_contrasena()   # vuelve a poner la contraseña: código nuevo, intentos en cero
+        respuesta = self.client.post(reverse('cuentas:verificar'), {'codigo': codigo})
+        self.assertRedirects(respuesta, reverse('panel:panel'), target_status_code=302)
 
     def test_codigo_vencido_vuelve_al_login(self):
         codigo = self.pasar_contrasena()
@@ -702,6 +758,31 @@ class ServiciosDeCuentasTests(TestCase):
             PoliticaDeCuentas.exigir_gestion(administrador, superadmin)
 
 
+class FabricaDeCorreosTests(TestCase):
+    """crear_correo() arma todos los correos de Woof igual: texto, HTML, saludo y logo."""
+
+    def test_arma_el_correo_con_las_dos_plantillas_y_el_logo(self):
+        usuario = crear_usuario(first_name='Ana')
+        correo = crear_correo(usuario, 'Tu código de acceso a Woof', 'cuentas/correos/codigo',
+                              {'codigo': '123456', 'minutos': 5})
+        self.assertEqual(correo.to, ['ana@woof.ec'])
+        self.assertIn('Ana', correo.body)
+        self.assertIn('123456', correo.body)
+        self.assertEqual(correo.alternatives[0][1], 'text/html')
+        self.assertIn('cid:logo-woof', correo.alternatives[0][0])
+        self.assertEqual(len(mail.outbox), 0)   # la fábrica solo lo arma: enviarlo es decisión de quien lo pide
+
+    def test_sin_nombre_saluda_con_el_usuario(self):
+        self.assertEqual(saludo(crear_usuario()), 'ana')
+
+    def test_el_logo_se_lee_del_disco_una_sola_vez(self):
+        bytes_del_logo.cache_clear()
+        usuario = crear_usuario()
+        for _ in range(3):
+            crear_correo(usuario, 'Prueba', 'cuentas/correos/codigo', {'codigo': '1', 'minutos': 5})
+        self.assertEqual(bytes_del_logo.cache_info().misses, 1)
+
+
 class PerfilVeterinarioTests(TestCase):
     """El administrador verifica al veterinario y edita su especialidad desde Usuarios o Equipo."""
 
@@ -914,6 +995,15 @@ class RecuperarContrasenaTests(TestCase):
         self.assertRedirects(self.pedir_enlace('nadie@woof.ec'), reverse('cuentas:recuperar_enviado'))
         self.assertEqual(len(mail.outbox), 0)
 
+    def test_si_el_correo_falla_no_se_cae_y_queda_en_el_registro(self):
+        from unittest.mock import patch   # aquí y no arriba: este PR no toca los imports del archivo
+        # Inyección de falla, como en el video: Gmail no responde al mandar el enlace
+        with patch('django.core.mail.EmailMultiAlternatives.send', side_effect=OSError('SMTP caído')), \
+                self.assertLogs('cuentas.forms.acceso', level='ERROR'):
+            respuesta = self.pedir_enlace()
+        # La misma página que si hubiera salido (ni error 500 ni pistas de qué correos tienen cuenta)
+        self.assertRedirects(respuesta, reverse('cuentas:recuperar_enviado'))
+
     def test_con_el_enlace_se_crea_la_contrasena_nueva_y_sirve_una_sola_vez(self):
         self.pedir_enlace()
         ruta = enlace_del_correo(mail.outbox[-1])
@@ -998,3 +1088,29 @@ class MiCuentaTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.usuario.refresh_from_db()
         self.assertTrue(self.usuario.check_password('Clave-segura-123'))
+
+
+@con_cache
+class UbicacionEnCacheTests(TestCase):
+    """Las listas de provincias y ciudades del registro salen del caché y se borran si cambia una."""
+
+    def setUp(self):
+        self.ecuador = Pais.objects.get(nombre='Ecuador')
+
+    def provincias(self):
+        return self.client.get(reverse('cuentas:provincias'), {'pais': self.ecuador.pk}).json()['opciones']
+
+    def test_el_segundo_pedido_no_consulta_la_base(self):
+        with self.assertNumQueries(2):   # fallo: arma el árbol (provincias y ciudades)
+            self.assertEqual(len(self.provincias()), 24)
+        with self.assertNumQueries(0):   # acierto
+            self.assertEqual(len(self.provincias()), 24)
+        provincia = ubicacion()['provincia']
+        with self.assertNumQueries(0):   # las ciudades ya venían en el árbol
+            self.client.get(reverse('cuentas:ciudades'), {'provincia': provincia})
+
+    def test_una_provincia_nueva_aparece_enseguida(self):
+        self.provincias()
+        with self.captureOnCommitCallbacks(execute=True):
+            Provincia.objects.create(pais=self.ecuador, nombre='Antártida Ecuatoriana')
+        self.assertIn('Antártida Ecuatoriana', [opcion['nombre'] for opcion in self.provincias()])

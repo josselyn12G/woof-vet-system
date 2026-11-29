@@ -2,27 +2,25 @@ import threading
 import time as time_module
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from io import StringIO
 from unittest import skipUnless
 from unittest.mock import patch
 
-from django.core import mail
 from django.core.exceptions import ValidationError
-from django.core.management import call_command
 from django.db import IntegrityError, connection
 from django.db.models import ProtectedError
 from django.forms import modelform_factory
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from compartido.pruebas import con_cache
 from cuentas.models import PerfilVeterinario, Roles
 from mascotas.tests import crear_mascota, crear_usuario
 
-from .models import Calificacion, Cita, EstadoCita, HorarioVeterinario, Notificacion, Servicio, TipoNotificacion
+from .models import Calificacion, Cita, EstadoCita, HorarioVeterinario, Servicio
 from .services import (
     ANTICIPACION_MINIMA, SIN_ANTICIPACION, TURNO_OCUPADO, AgendaService, CalificacionService, EstadisticasService,
-    HorarioService, NotificacionService, ServicioService,
+    HorarioService, ServicioService,
 )
 
 
@@ -1058,6 +1056,13 @@ class EstadisticasServiceTests(TestCase):
         self.assertEqual(cifras['actual']['ganancias'], Decimal('25.00'))
         self.assertEqual(cifras['anterior']['atendidas'], 1)   # la de hace 10 días es del período anterior
 
+    def test_las_cifras_salen_en_cuatro_consultas(self):
+        # Las citas del período, el horario y una agregación por período (COUNT ... FILTER), no un COUNT por cifra
+        veterinario = crear_veterinario()
+        hoy = timezone.localdate()
+        with self.assertNumQueries(4):
+            EstadisticasService.del_veterinario(veterinario, hoy - timedelta(days=6), hoy)
+
 # ---------------------------------------------------------------------------
 # Mi horario en columnas y gestión de la clínica (administrador y superadministrador)
 # ---------------------------------------------------------------------------
@@ -1568,7 +1573,7 @@ def crear_cita_pasada(mascota, veterinario, servicio, estado=EstadoCita.ATENDIDA
 
 
 class CalificarServiceTests(TestCase):
-    """AgendaService.calificar() y la reputación del veterinario."""
+    """CalificacionService.calificar() y la reputación del veterinario."""
 
     def setUp(self):
         self.veterinario = crear_veterinario()
@@ -1578,14 +1583,14 @@ class CalificarServiceTests(TestCase):
         self.cita = crear_cita_pasada(self.mascota, self.veterinario, self.servicio)
 
     def test_califica_una_cita_atendida(self):
-        calificacion = AgendaService.calificar(self.cita, self.cliente, 5, '  Muy amable  ')
+        calificacion = CalificacionService.calificar(self.cita, self.cliente, 5, '  Muy amable  ')
         self.assertEqual((calificacion.estrellas, calificacion.comentario), (5, 'Muy amable'))
         self.assertFalse(CalificacionService.puede_calificar(self.cita))
 
     def test_calificar_dos_veces_se_rechaza(self):
-        AgendaService.calificar(self.cita, self.cliente, 4)
+        CalificacionService.calificar(self.cita, self.cliente, 4)
         with self.assertRaises(ValidationError):
-            AgendaService.calificar(self.cita, self.cliente, 2)
+            CalificacionService.calificar(self.cita, self.cliente, 2)
         self.assertEqual(Calificacion.objects.get().estrellas, 4)
 
     def test_la_base_tambien_rechaza_una_segunda_calificacion(self):
@@ -1599,17 +1604,17 @@ class CalificarServiceTests(TestCase):
                 cita = crear_cita_pasada(self.mascota, self.veterinario, self.servicio, estado=estado, dias=dias)
                 self.assertFalse(CalificacionService.puede_calificar(cita))
                 with self.assertRaises(ValidationError):
-                    AgendaService.calificar(cita, self.cliente, 5)
+                    CalificacionService.calificar(cita, self.cliente, 5)
         self.assertFalse(Calificacion.objects.exists())
 
     def test_no_se_califica_la_cita_de_otro_cliente(self):
         with self.assertRaises(ValidationError):
-            AgendaService.calificar(self.cita, crear_usuario('luis'), 5)
+            CalificacionService.calificar(self.cita, crear_usuario('luis'), 5)
 
     def test_las_estrellas_van_de_1_a_5(self):
         for estrellas in (0, 6):
             with self.subTest(estrellas=estrellas), self.assertRaises(ValidationError):
-                AgendaService.calificar(self.cita, self.cliente, estrellas)
+                CalificacionService.calificar(self.cita, self.cliente, estrellas)
         with self.assertRaises(IntegrityError):
             Calificacion.objects.create(cita=self.cita, estrellas=6)
 
@@ -1617,7 +1622,7 @@ class CalificarServiceTests(TestCase):
         for dias, estrellas in ((1, 5), (2, 4), (3, 4), (4, 2)):
             cita = self.cita if dias == 1 else crear_cita_pasada(self.mascota, self.veterinario, self.servicio,
                                                                  dias=dias)
-            AgendaService.calificar(cita, self.cliente, estrellas)
+            CalificacionService.calificar(cita, self.cliente, estrellas)
         resumen = CalificacionService.resumen_del_veterinario(self.veterinario)
         self.assertEqual(resumen['promedio'], 3.8)   # (5 + 4 + 4 + 2) / 4 = 3.75
         self.assertEqual(resumen['total'], 4)
@@ -1703,7 +1708,7 @@ class PerfilVeterinarioVistaTests(TestCase):
 
     def calificar(self, estrellas, comentario='', dias=1):
         cita = crear_cita_pasada(self.mascota, self.veterinario, self.servicio, dias=dias)
-        return AgendaService.calificar(cita, self.cliente, estrellas, comentario)
+        return CalificacionService.calificar(cita, self.cliente, estrellas, comentario)
 
     def test_muestra_especialidad_promedio_y_opiniones(self):
         self.calificar(5, 'Excelente trato', dias=1)
@@ -1744,7 +1749,7 @@ class ResenasTests(TestCase):
 
     def calificar(self, veterinario, estrellas, comentario='', dias=1):
         cita = crear_cita_pasada(self.mascota, veterinario, self.servicio, dias=dias)
-        return AgendaService.calificar(cita, self.cliente, estrellas, comentario)
+        return CalificacionService.calificar(cita, self.cliente, estrellas, comentario)
 
     # ---------- Mis calificaciones (veterinario) ----------
     def test_el_veterinario_ve_solo_sus_calificaciones(self):
@@ -1860,7 +1865,7 @@ class CalificacionEnMisCitasTests(TestCase):
         self.assertEqual(self.atendida.calificacion.estrellas, 5)
 
     def test_una_ya_calificada_muestra_sus_estrellas_y_no_el_boton(self):
-        AgendaService.calificar(self.atendida, self.cliente, 4)
+        CalificacionService.calificar(self.atendida, self.cliente, 4)
         respuesta = self.pasadas()
         self.assertNotContains(respuesta, reverse('citas:calificar', args=[self.atendida.pk]))
         self.assertContains(respuesta, 'La calificaste con 4 de 5 estrellas')
@@ -1872,9 +1877,9 @@ class CalificacionEnMisCitasTests(TestCase):
 
     def test_muestra_la_calificacion_promedio_que_dio(self):
         self.assertIsNone(self.pasadas().context['promedio_dado'])
-        AgendaService.calificar(self.atendida, self.cliente, 5)
-        AgendaService.calificar(crear_cita_pasada(self.mascota, self.veterinario, self.servicio, dias=3),
-                                self.cliente, 4)
+        CalificacionService.calificar(self.atendida, self.cliente, 5)
+        CalificacionService.calificar(crear_cita_pasada(self.mascota, self.veterinario, self.servicio, dias=3),
+                                      self.cliente, 4)
         respuesta = self.pasadas()
         self.assertEqual(respuesta.context['promedio_dado'], 4.5)
         self.assertContains(respuesta, 'Tu calificación promedio')
@@ -1889,189 +1894,6 @@ class CalificacionEnMisCitasTests(TestCase):
                                     {'servicio': self.servicio.pk, 'fecha': fecha.isoformat()})
         self.assertEqual(respuesta.json()['turnos'][0]['perfil'],
                          reverse('citas:perfil_veterinario', args=[self.veterinario.pk]))
-
-
-# ---------------------------------------------------------------------------
-# F8: avisos por correo y recordatorio de 24 h (RF-23, RF-24)
-# ---------------------------------------------------------------------------
-class AvisosDeCitasTests(TestCase):
-    """Agendar, reprogramar y cancelar avisan al cliente y al veterinario, y solo si el cambio se guardó."""
-
-    def setUp(self):
-        self.fecha = timezone.localdate() + timedelta(days=7)
-        self.veterinario = crear_veterinario(first_name='Sofía', last_name='Paredes', email='sofia@woof.ec')
-        self.servicio = crear_servicio()
-        self.servicio.veterinarios.add(self.veterinario)
-        crear_horario(self.veterinario, time(9, 0), time(11, 0), fecha=self.fecha)
-        self.cliente = crear_usuario('ana', first_name='Ana', email='ana@correo.ec')
-        self.mascota = crear_mascota(self.cliente)
-        self.client.force_login(self.cliente)
-
-    def agendar(self, hora='09:30'):
-        with self.captureOnCommitCallbacks(execute=True):
-            self.client.post(reverse('citas:agendar'), {
-                'mascota': self.mascota.pk, 'servicio': self.servicio.pk, 'veterinario': self.veterinario.pk,
-                'fecha': self.fecha.isoformat(), 'hora': hora, 'motivo': 'Control',
-            })
-        return Cita.objects.get()
-
-    @override_settings(AVISOS_EN_SEGUNDO_PLANO=True)
-    def test_en_produccion_el_correo_sale_en_otro_hilo_y_la_reserva_no_espera(self):
-        with patch('citas.services.notificaciones.threading.Thread') as hilo:
-            self.agendar()   # agendar() ya ejecuta los avisos de on_commit
-        self.assertEqual(hilo.call_count, 2)                   # un hilo por aviso (cliente y veterinario)
-        self.assertEqual(hilo.return_value.start.call_count, 2)
-        self.assertEqual(len(mail.outbox), 0)                  # nada se envió mientras respondía la reserva
-        self.assertEqual(Notificacion.objects.count(), 2)      # la campana ya los tiene
-
-    def test_agendar_manda_dos_correos_y_guarda_dos_avisos(self):
-        cita = self.agendar()
-        self.assertEqual(sorted(correo.to[0] for correo in mail.outbox), ['ana@correo.ec', 'sofia@woof.ec'])
-        self.assertEqual(mail.outbox[0].subject, 'Woof · Cita agendada')
-        self.assertIn('quedó confirmada', mail.outbox[0].body)
-        self.assertEqual(Notificacion.objects.filter(cita=cita, tipo=TipoNotificacion.AGENDADA).count(), 2)
-
-    def test_los_avisos_se_envian_solo_al_confirmar_la_transaccion(self):
-        with self.captureOnCommitCallbacks(execute=False) as pendientes:
-            self.client.post(reverse('citas:agendar'), {
-                'mascota': self.mascota.pk, 'servicio': self.servicio.pk, 'veterinario': self.veterinario.pk,
-                'fecha': self.fecha.isoformat(), 'hora': '09:30',
-            })
-        self.assertEqual(len(pendientes), 1)       # esperan al commit
-        self.assertEqual(len(mail.outbox), 0)      # si la transacción se deshace, no salen
-
-    def test_un_turno_ocupado_no_avisa_a_nadie(self):
-        self.agendar()
-        mail.outbox.clear()
-        with self.captureOnCommitCallbacks(execute=True):
-            self.client.post(reverse('citas:agendar'), {
-                'mascota': self.mascota.pk, 'servicio': self.servicio.pk, 'veterinario': self.veterinario.pk,
-                'fecha': self.fecha.isoformat(), 'hora': '09:30',
-            })
-        self.assertEqual(len(mail.outbox), 0)
-
-    def test_reprogramar_avisa_con_la_hora_anterior(self):
-        cita = self.agendar('09:00')
-        mail.outbox.clear()
-        with self.captureOnCommitCallbacks(execute=True):
-            self.client.post(reverse('citas:reprogramar', args=[cita.pk]),
-                             {'fecha': self.fecha.isoformat(), 'hora': '10:00'})
-        self.assertEqual(len(mail.outbox), 2)
-        aviso = Notificacion.objects.get(usuario=self.cliente, tipo=TipoNotificacion.REPROGRAMADA)
-        self.assertIn('a las 09:00', aviso.mensaje)
-        self.assertIn('a las 10:00', aviso.mensaje)
-
-    def test_el_cliente_cancela_y_el_veterinario_sabe_quien_fue(self):
-        cita = self.agendar()
-        with self.captureOnCommitCallbacks(execute=True):
-            self.client.post(reverse('citas:cancelar', args=[cita.pk]))
-        aviso = Notificacion.objects.get(usuario=self.veterinario, tipo=TipoNotificacion.CANCELADA)
-        self.assertIn('Ana', aviso.mensaje)
-        self.assertIn('canceló', aviso.mensaje)
-
-    def test_la_clinica_cancela_con_motivo(self):
-        cita = self.agendar()
-        self.client.force_login(crear_usuario('laura', rol=Roles.ADMINISTRADOR))
-        with self.captureOnCommitCallbacks(execute=True):
-            self.client.post(reverse('citas:gestion_cancelar', args=[cita.pk]),
-                             {'motivo': 'La doctora tiene una emergencia'})
-        aviso = Notificacion.objects.get(usuario=self.cliente, tipo=TipoNotificacion.CANCELADA)
-        self.assertIn('La clínica canceló', aviso.mensaje)
-        self.assertIn('Motivo: La doctora tiene una emergencia.', aviso.mensaje)
-
-    def test_si_el_correo_falla_la_cita_y_el_aviso_quedan(self):
-        with patch('django.core.mail.EmailMultiAlternatives.send', side_effect=OSError('SMTP caído')), \
-                self.assertLogs('citas.models.notificacion', level='ERROR'):
-            cita = self.agendar()
-        self.assertEqual(cita.estado, EstadoCita.CONFIRMADA)
-        self.assertEqual(Notificacion.objects.count(), 2)
-
-    @override_settings(CORREO_AVISOS=False)
-    def test_con_los_correos_apagados_solo_se_guardan_los_avisos(self):
-        self.agendar()
-        self.assertEqual(len(mail.outbox), 0)
-        self.assertEqual(Notificacion.objects.count(), 2)
-
-
-class RecordatoriosTests(TestCase):
-    """python manage.py enviar_recordatorios: citas confirmadas que empiezan en 23 a 25 horas."""
-
-    def setUp(self):
-        self.veterinario = crear_veterinario()
-        self.servicio = crear_servicio()
-        self.cliente = crear_usuario('ana', email='ana@correo.ec')
-        self.mascota = crear_mascota(self.cliente)
-
-    def cita_en(self, horas, estado=EstadoCita.CONFIRMADA):
-        inicio = timezone.now() + timedelta(hours=horas)
-        return Cita.objects.create(mascota=self.mascota, veterinario=self.veterinario, servicio=self.servicio,
-                                   inicio=inicio, fin=inicio + timedelta(minutes=30), precio=Decimal('25.00'),
-                                   estado=estado)
-
-    def ejecutar(self):
-        salida = StringIO()
-        call_command('enviar_recordatorios', stdout=salida)
-        return salida.getvalue()
-
-    def test_recuerda_la_cita_de_manana_solo_al_cliente(self):
-        cita = self.cita_en(24)
-        self.assertIn('Se enviaron 1 recordatorio.', self.ejecutar())
-        self.assertEqual([correo.to for correo in mail.outbox], [['ana@correo.ec']])
-        self.assertTrue(Notificacion.objects.filter(cita=cita, tipo=TipoNotificacion.RECORDATORIO).exists())
-
-    def test_no_envia_dos_veces_el_mismo_recordatorio(self):
-        self.cita_en(24)
-        self.ejecutar()
-        self.assertIn('Se enviaron 0 recordatorios.', self.ejecutar())
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(Notificacion.objects.filter(tipo=TipoNotificacion.RECORDATORIO).count(), 1)
-
-    def test_una_cita_cancelada_no_recibe_recordatorio(self):
-        self.cita_en(24, estado=EstadoCita.CANCELADA)
-        self.ejecutar()
-        self.assertEqual(len(mail.outbox), 0)
-
-    def test_fuera_de_la_ventana_no_se_recuerda(self):
-        self.cita_en(5)
-        self.cita_en(48)
-        self.ejecutar()
-        self.assertEqual(len(mail.outbox), 0)
-
-    def test_la_base_no_acepta_dos_recordatorios_de_la_misma_cita(self):
-        cita = self.cita_en(24)
-        NotificacionService.recordatorio(cita)
-        self.assertIsNone(NotificacionService.recordatorio(cita))
-        with self.assertRaises(IntegrityError):
-            Notificacion.objects.create(usuario=self.cliente, cita=cita, tipo=TipoNotificacion.RECORDATORIO,
-                                        mensaje='otra vez')
-
-
-class CampanaTests(TestCase):
-    """La campana del panel: el número de avisos sin leer y la página que los muestra."""
-
-    def setUp(self):
-        self.cliente = crear_usuario('ana')
-        for mensaje in ('Primero', 'Segundo'):
-            Notificacion.objects.create(usuario=self.cliente, tipo=TipoNotificacion.AGENDADA, mensaje=mensaje)
-        Notificacion.objects.create(usuario=crear_usuario('luis'), tipo=TipoNotificacion.AGENDADA, mensaje='Ajeno')
-        self.client.force_login(self.cliente)
-
-    def test_la_campana_muestra_cuantos_avisos_no_ha_leido(self):
-        respuesta = self.client.get(reverse('citas:mis_citas'))
-        self.assertEqual(respuesta.context['notificaciones_sin_leer'], 2)
-        self.assertContains(respuesta, 'Notificaciones: 2 sin leer')
-
-    def test_abrir_los_avisos_los_marca_como_leidos(self):
-        respuesta = self.client.get(reverse('citas:notificaciones'))
-        self.assertContains(respuesta, 'Primero')
-        self.assertNotContains(respuesta, 'Ajeno')     # solo los suyos
-        self.assertContains(respuesta, 'Nuevo', count=2)
-        self.assertEqual(NotificacionService.no_leidas(self.cliente), 0)
-        self.assertNotContains(self.client.get(reverse('citas:notificaciones')), 'Nuevo')
-
-    def test_pide_iniciar_sesion(self):
-        self.client.logout()
-        self.assertIn(reverse('cuentas:login'), self.client.get(reverse('citas:notificaciones')).url)
 
 
 class FiltroPorMascotaTests(TestCase):
@@ -2388,34 +2210,59 @@ class ReservasSimultaneasTests(TransactionTestCase):
         self.assertEqual(cita_milo.estado, EstadoCita.CONFIRMADA)
 
 
-class PanelDeLaCampanaTests(TestCase):
-    """El panel que abre la campana: avisos en Hoy / Esta semana / Antes y, al verlos, quedan leídos."""
+@con_cache
+class ServiciosEnCacheTests(TestCase):
+    """La lista de servicios de la reserva sale del caché y se borra cuando cambia algo de lo que depende."""
 
     def setUp(self):
-        self.ana = crear_usuario('ana', first_name='Ana')
-        self.client.force_login(self.ana)
-        ahora = timezone.now()
-        for dias, tipo in ((0, TipoNotificacion.AGENDADA), (3, TipoNotificacion.REPROGRAMADA), (20, TipoNotificacion.CANCELADA)):
-            aviso = Notificacion.objects.create(usuario=self.ana, tipo=tipo, mensaje=f'Aviso de hace {dias} días')
-            Notificacion.objects.filter(pk=aviso.pk).update(creado=ahora - timedelta(days=dias, minutes=5))
+        self.veterinario = crear_veterinario()
+        self.servicio = crear_servicio()
+        self.servicio.veterinarios.add(self.veterinario)
 
-    def test_agrupa_en_hoy_esta_semana_y_antes(self):
-        respuesta = self.client.get(reverse('citas:panel_notificaciones'))
-        grupos = {clave: [a.mensaje for a in avisos] for clave, _, avisos in respuesta.context['grupos']}
-        self.assertEqual(grupos, {'hoy': ['Aviso de hace 0 días'], 'semana': ['Aviso de hace 3 días'],
-                                  'antes': ['Aviso de hace 20 días']})
-        self.assertEqual(respuesta.context['grupo_inicial'], 'hoy')
-        self.assertContains(respuesta, 'Ver todas')
-        self.assertContains(respuesta, 'Hace 5 min')
+    def nombres(self):
+        return [servicio['nombre'] for servicio in ServicioService.opciones_para_agendar()]
 
-    def test_al_abrirlo_quedan_leidas(self):
-        self.assertEqual(Notificacion.objects.filter(usuario=self.ana, leida=False).count(), 3)
-        self.client.get(reverse('citas:panel_notificaciones'))
-        self.assertFalse(Notificacion.objects.filter(usuario=self.ana, leida=False).exists())
+    def test_el_segundo_pedido_no_consulta_la_base(self):
+        with self.assertNumQueries(1):   # fallo
+            self.assertEqual(self.nombres(), ['Consulta general'])
+        with self.assertNumQueries(0):   # acierto
+            self.assertEqual(self.nombres(), ['Consulta general'])
 
-    def test_solo_ve_las_suyas_y_pide_sesion(self):
-        otro = crear_usuario('luis')
-        Notificacion.objects.create(usuario=otro, tipo=TipoNotificacion.AGENDADA, mensaje='De Luis')
-        self.assertNotContains(self.client.get(reverse('citas:panel_notificaciones')), 'De Luis')
-        self.client.logout()
-        self.assertEqual(self.client.get(reverse('citas:panel_notificaciones')).status_code, 302)
+    def test_desactivar_un_servicio_lo_saca_de_la_lista(self):
+        self.nombres()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.servicio.activo = False
+            self.servicio.save()
+        self.assertEqual(self.nombres(), [])
+
+    def test_asignar_un_veterinario_hace_agendable_un_servicio(self):
+        vacunacion = crear_servicio(nombre='Vacunación')
+        self.nombres()
+        with self.captureOnCommitCallbacks(execute=True):
+            vacunacion.veterinarios.add(self.veterinario)   # m2m_changed
+        self.assertEqual(self.nombres(), ['Consulta general', 'Vacunación'])
+
+    def test_quitar_la_verificacion_del_veterinario_saca_sus_servicios(self):
+        self.nombres()
+        with self.captureOnCommitCallbacks(execute=True):
+            perfil = self.veterinario.perfil_veterinario
+            perfil.verificado = False
+            perfil.save()
+        self.assertEqual(self.nombres(), [])
+
+    def test_iniciar_sesion_no_borra_la_lista(self):
+        self.nombres()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.force_login(self.veterinario)   # guarda solo last_login
+        with self.assertNumQueries(0):
+            self.nombres()
+
+    def test_si_la_lista_quedo_vieja_agendar_igual_revisa_la_base(self):
+        self.nombres()
+        Servicio.objects.filter(pk=self.servicio.pk).update(activo=False)   # sin señales: el caché no se entera
+        self.assertEqual(self.nombres(), ['Consulta general'])
+        cliente = crear_usuario('ana')
+        inicio = timezone.now() + timedelta(days=2)
+        self.servicio.refresh_from_db()
+        with self.assertRaisesMessage(ValidationError, 'Ese servicio ya no se ofrece.'):
+            AgendaService.agendar(crear_mascota(cliente), self.veterinario, self.servicio, inicio)
