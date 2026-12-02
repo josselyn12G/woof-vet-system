@@ -1,4 +1,9 @@
-"""La historia clínica de una mascota, de solo lectura: la ven el dueño, los veterinarios y la clínica."""
+"""
+La historia clínica de una mascota, de solo lectura: la ven el dueño, los veterinarios y la clínica.
+
+VOLVER_POR_ROL dice a dónde vuelve la flecha de la historia según el rol; el administrador y el
+superadministrador vuelven a la gestión de mascotas.
+"""
 from django.http import HttpResponse
 from django.urls import reverse
 from django.views.generic import DetailView
@@ -10,7 +15,6 @@ from ..services import HistorialService
 from ..services.pdf import generar_pdf, nombre_del_archivo
 
 
-# A dónde vuelve la flecha de la historia según el rol; el administrador y el superadministrador, a la gestión
 VOLVER_POR_ROL = {
     Roles.CLIENTE: lambda mascota: reverse('mascotas:detalle', kwargs={'pk': mascota.pk}),
     Roles.VETERINARIO: lambda mascota: reverse('citas:pacientes'),
@@ -18,6 +22,7 @@ VOLVER_POR_ROL = {
 
 
 def volver_a_la_gestion(mascota):
+    """La ficha de la mascota en la gestión de la clínica."""
     return reverse('mascotas:gestion_detalle', kwargs={'pk': mascota.pk})
 
 
@@ -26,14 +31,15 @@ class HistoriaClinicaView(MascotaVisiblePorRolMixin, DetailView):
     Una sola plantilla con tres entradas según el rol:
     el cliente llega desde el detalle de su mascota (404 con una ajena), el veterinario desde Pacientes
     y el administrador o el superadministrador desde la gestión de mascotas. Sin sesión va al login.
+    El contexto lleva las consultas y vacunas, las tarjetas del tablero y el historial médico.
     """
     template_name = 'historial/historia.html'
     context_object_name = 'mascota'
 
     def get_context_data(self, **kwargs):
         contexto = super().get_context_data(**kwargs)
-        contexto.update(HistorialService.de_la_mascota(self.object))   # consultas y vacunas
-        contexto.update(HistorialService.tablero(self.object, contexto['consultas']))   # las tarjetas
+        contexto.update(HistorialService.de_la_mascota(self.object))
+        contexto.update(HistorialService.tablero(self.object, contexto['consultas']))
         contexto['historial_medico'] = HistorialService.historial_medico(contexto['consultas'], contexto['carnet'])
         contexto['volver'] = self.url_volver()
         return contexto

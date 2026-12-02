@@ -1,4 +1,8 @@
-"""El usuario propio de Woof (AUTH_USER_MODEL = "cuentas.Usuario") y su manager."""
+"""
+El usuario propio de Woof (AUTH_USER_MODEL = "cuentas.Usuario") y su manager.
+
+validar_telefono exige el formato internacional (+ y de 8 a 15 dígitos).
+"""
 from django.contrib.auth.models import AbstractUser, UserManager
 from django.core.validators import RegexValidator
 from django.db import models
@@ -7,7 +11,6 @@ from ..validators import validar_cedula
 from .roles import ROLES_DE_GESTION, Roles
 from .ubicacion import Ciudad
 
-# Validador del formato del telefono
 validar_telefono = RegexValidator(
     regex=r'^\+\d{8,15}$',
     message='Ingresa el número en formato internacional, por ejemplo +593987654321.',
@@ -23,24 +26,29 @@ class UsuarioManager(UserManager):
 
 
 class Usuario(AbstractUser):
-    # Atributos del usuario
+    """
+    Una cuenta de Woof con su rol (cliente, veterinario, administrador o superadministrador).
+
+    - sector: opcional; se guarda '' si está vacío.
+    - ciudad: opcional en la base porque las cuentas creadas antes no la tienen; el registro sí la pide
+      (país → provincia → ciudad).
+    - correo_verificado: se marca al abrir el enlace del correo o al entrar con el código, que también llega
+      al correo.
+    - terminos_aceptados_en: cuándo aceptó los términos y la política de tratamiento de datos al registrarse.
+    """
     email = models.EmailField(unique=True)
     telefono = models.CharField(max_length=16, validators=[validar_telefono])
     rol = models.CharField(max_length=15, choices=Roles.choices, default=Roles.CLIENTE)
-    sector = models.CharField(max_length=80, blank=True)  # opcional: se guarda '' si está vacío
+    sector = models.CharField(max_length=80, blank=True)
     cedula = models.CharField(max_length=10, unique=True, validators=[validar_cedula])
-    # Opcional en la base: las cuentas creadas antes no la tienen. El registro sí la pide (país → provincia → ciudad)
     ciudad = models.ForeignKey(Ciudad, on_delete=models.PROTECT, null=True, blank=True, related_name='usuarios')
-    # HU-13: se marca al abrir el enlace del correo (o al entrar con el código, que también llega al correo)
     correo_verificado = models.BooleanField('correo verificado', default=False)
-    # HU-23: cuándo aceptó los términos y la política de tratamiento de datos al registrarse
     terminos_aceptados_en = models.DateTimeField('aceptó los términos el', null=True, blank=True)
 
     REQUIRED_FIELDS = ['email', 'telefono', 'cedula']
 
     objects = UsuarioManager()
 
-    # Clase que aporta metadatos al modelo
     class Meta:
         verbose_name = 'usuario'
         verbose_name_plural = 'usuarios'
@@ -69,18 +77,22 @@ class Usuario(AbstractUser):
 
     @property
     def es_cliente(self):
+        """True si la cuenta es de cliente."""
         return self.rol == Roles.CLIENTE
 
     @property
     def es_veterinario(self):
+        """True si la cuenta es de veterinario."""
         return self.rol == Roles.VETERINARIO
 
     @property
     def es_administrador(self):
+        """True si la cuenta es de administrador."""
         return self.rol == Roles.ADMINISTRADOR
 
     @property
     def es_superadmin(self):
+        """True si la cuenta es de superadministrador."""
         return self.rol == Roles.SUPERADMIN
 
     @property

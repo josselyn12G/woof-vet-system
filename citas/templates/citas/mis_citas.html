@@ -30,7 +30,7 @@
         {% endfor %}
       </nav>
 
-      {# Filtro por mascota (RF-15): su foto en grande; los enlaces ?mascota= conservan la pestaña. Con una sola no hace falta #}
+      {# Filtro por mascota: su foto en grande; los enlaces ?mascota= conservan la pestaña. Con una sola no hace falta #}
       {% if mascotas|length > 1 %}
         {% include '_elige_mascota.html' with elegida=mascota_elegida extra='vista='|add:vista|add:'&' %}
       {% endif %}
@@ -165,7 +165,7 @@
         </a>
       {% endif %}
 
-      {# Calificación promedio que el cliente ha dado (wireframe 2) #}
+      {# Calificación promedio que el cliente ha dado #}
       <section class="lado-cita" aria-labelledby="lado-calificacion">
         <h2 class="lado-cita__cabecera" id="lado-calificacion"><i class="bi bi-star" aria-hidden="true"></i><span class="lado-cita__titulo">Tu calificación promedio</span></h2>
         {% if promedio_dado is not None %}

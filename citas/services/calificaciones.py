@@ -1,11 +1,14 @@
-"""Las calificaciones de las citas: quién puede calificar y la reputación de cada veterinario (F7)."""
+"""
+Las calificaciones de las citas: quién puede calificar y la reputación de cada veterinario.
+
+TEXTO_ESTRELLAS es el texto de cada cantidad de estrellas, el que se ve debajo de las estrellas al calificar.
+"""
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Q
 
 from citas.models import ESTRELLAS_MAX, ESTRELLAS_MIN, Calificacion, EstadoCita
 
-# Texto de cada cantidad de estrellas (el que se ve debajo de las estrellas al calificar)
 TEXTO_ESTRELLAS = {1: 'Mala', 2: 'Regular', 3: 'Buena', 4: 'Muy buena', 5: 'Excelente'}
 
 
@@ -23,7 +26,7 @@ class CalificacionService:
     @staticmethod
     def calificar(cita, cliente, estrellas, comentario=''):
         """
-        El cliente califica una cita atendida de una de sus mascotas, de 1 a 5 estrellas, una sola vez (RF-21).
+        El cliente califica una cita atendida de una de sus mascotas, de 1 a 5 estrellas, una sola vez.
 
         Si dos envíos llegan a la vez, el OneToOne de la base deja pasar solo uno; el otro recibe el mismo aviso.
         """
@@ -45,6 +48,7 @@ class CalificacionService:
 
     @staticmethod
     def del_veterinario(veterinario):
+        """Las calificaciones de las citas de ese veterinario."""
         return Calificacion.objects.filter(cita__veterinario=veterinario)
 
     @staticmethod
@@ -52,10 +56,11 @@ class CalificacionService:
         """
         Las opiniones de la clínica, de la más nueva a la más vieja, con la cita, la mascota, el dueño, el
         servicio y el veterinario ya cargados. Se pueden dejar solo las de un veterinario o de N estrellas.
+        La foto de la mascota se guarda en la base y no hace falta traer sus bytes.
         """
         calificaciones = Calificacion.objects.select_related(
             'cita__mascota__dueno__ciudad', 'cita__servicio', 'cita__veterinario',
-        ).defer('cita__mascota__foto')   # la foto se guarda en la base: no hace falta traer sus bytes
+        ).defer('cita__mascota__foto')
         if veterinario is not None:
             calificaciones = calificaciones.filter(cita__veterinario=veterinario)
         if estrellas:
@@ -67,6 +72,7 @@ class CalificacionService:
         """
         La reputación de un grupo de opiniones: promedio (None si no hay ninguna), total, cuántas hay de
         cada cantidad de estrellas (de 5 a 1, con su porcentaje), cuántas traen comentario y las más recientes.
+        La satisfacción es el porcentaje de opiniones de 4 o 5 estrellas (None si nadie calificó).
         """
         datos = calificaciones.aggregate(
             promedio=Avg('estrellas'), total=Count('pk'), con_comentario=Count('pk', filter=~Q(comentario='')),
@@ -86,7 +92,6 @@ class CalificacionService:
             'promedio': _redondear(datos['promedio']),
             'total': total,
             'con_comentario': datos['con_comentario'],
-            # Opiniones de 4 o 5 estrellas sobre el total (None si nadie calificó)
             'satisfaccion': round(positivas * 100 / total) if total else None,
             'distribucion': distribucion,
             'recientes': list(
@@ -103,7 +108,8 @@ class CalificacionService:
     def desempeno_por_veterinario(veterinarios):
         """
         Una fila por veterinario con su promedio, cuántas opiniones tiene, cuántas son de 4-5 y de 1-2
-        estrellas. Primero los mejor calificados; los que nadie calificó van al final.
+        estrellas, y el porcentaje del promedio para la barra. Primero los mejor calificados; los que nadie
+        calificó van al final.
         """
         filas = veterinarios.annotate(
             promedio=Avg('citas_atendidas__calificacion__estrellas'),
@@ -118,7 +124,7 @@ class CalificacionService:
                 'total': vet.total,
                 'positivas': vet.positivas,
                 'negativas': vet.negativas,
-                'porcentaje': round((vet.promedio or 0) * 100 / ESTRELLAS_MAX),   # para la barra
+                'porcentaje': round((vet.promedio or 0) * 100 / ESTRELLAS_MAX),
             }
             for vet in filas
         ]

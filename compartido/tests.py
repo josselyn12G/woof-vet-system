@@ -15,26 +15,30 @@ class CacheAsideTests(TestCase):
     """memorizar(): el primer pedido calcula (fallo) y los siguientes salen de la memoria (acierto)."""
 
     def test_el_fallo_calcula_y_el_acierto_no(self):
+        """El primer pedido calcula; el segundo sale de la memoria y no vuelve a calcular."""
         calcular = Mock(return_value=['Consulta general'])
-        self.assertEqual(memorizar('prueba', calcular), ['Consulta general'])   # fallo: calcula
-        self.assertEqual(memorizar('prueba', calcular), ['Consulta general'])   # acierto: no vuelve a calcular
+        self.assertEqual(memorizar('prueba', calcular), ['Consulta general'])
+        self.assertEqual(memorizar('prueba', calcular), ['Consulta general'])
         self.assertEqual(calcular.call_count, 1)
 
     def test_olvidar_borra_la_clave_cuando_la_transaccion_termina_bien(self):
+        """Dentro de la transacción la clave todavía no se borra; se borra al confirmarse."""
         memorizar('prueba', lambda: ['vieja'])
         with self.captureOnCommitCallbacks(execute=True):
             olvidar('prueba')
-            self.assertEqual(cache.get('prueba'), ['vieja'])   # dentro de la transacción todavía no se borra
+            self.assertEqual(cache.get('prueba'), ['vieja'])
         self.assertIsNone(cache.get('prueba'))
         self.assertEqual(memorizar('prueba', lambda: ['nueva']), ['nueva'])
 
 
 class SinCacheEnLasPruebasTests(TestCase):
+    """En las pruebas se usa DummyCache: una prueba no ve lo que guardó otra."""
+
     def test_fuera_de_con_cache_siempre_calcula(self):
         calcular = Mock(return_value=[])
         memorizar('prueba', calcular)
         memorizar('prueba', calcular)
-        self.assertEqual(calcular.call_count, 2)   # DummyCache: una prueba no ve lo que guardó otra
+        self.assertEqual(calcular.call_count, 2)
 
 
 class PanelEstaArribaDeTodoTests(SimpleTestCase):

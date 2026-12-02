@@ -1,3 +1,5 @@
+from importlib import import_module
+
 from django.apps import AppConfig
 
 
@@ -6,4 +8,5 @@ class NotificacionesConfig(AppConfig):
     name = 'notificaciones'
 
     def ready(self):
-        from . import receptores  # noqa: F401 (se suscribe a los eventos de las citas)
+        """Suscribe los receptores a los eventos de las citas."""
+        import_module(f'{self.name}.receptores')

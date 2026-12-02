@@ -18,8 +18,9 @@ registro = logging.getLogger(__name__)
 
 class RegistroForm(UbicacionMixin, UserCreationForm):
     """
-    El registro del cliente (HU-01). País → provincia → ciudad son desplegables dependientes (UbicacionMixin);
-    la casilla de los términos es obligatoria y se guarda cuándo se aceptaron (HU-23).
+    El registro del cliente. País → provincia → ciudad son desplegables dependientes (UbicacionMixin): al
+    abrir, Ecuador queda elegido y la provincia se elige de sus 24. La casilla de los términos es obligatoria
+    y se guarda cuándo se aceptaron.
     """
     acepto_terminos = forms.BooleanField(
         label='Acepto los términos de uso y la política de tratamiento de datos',
@@ -36,7 +37,6 @@ class RegistroForm(UbicacionMixin, UserCreationForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Al abrir, Ecuador queda elegido y la provincia se elige de sus 24
         self.preparar_ubicacion(pais=getattr(UbicacionService.pais_por_defecto(), 'pk', None))
 
     def clean(self):
@@ -46,7 +46,7 @@ class RegistroForm(UbicacionMixin, UserCreationForm):
 
     def save(self, commit=True):
         usuario = super().save(commit=False)
-        usuario.terminos_aceptados_en = timezone.now()   # HU-23: queda constancia de cuándo aceptó
+        usuario.terminos_aceptados_en = timezone.now()
         if commit:
             usuario.save()
         return usuario
@@ -54,9 +54,10 @@ class RegistroForm(UbicacionMixin, UserCreationForm):
 
 class RecuperarContrasenaForm(PasswordResetForm):
     """
-    HU-14: el correo con el enlace para crear una contraseña nueva, con el mismo diseño que los demás de Woof.
+    El correo con el enlace para crear una contraseña nueva, con el mismo diseño que los demás de Woof.
 
-    Si Gmail falla, hace lo mismo que el send_mail() original de Django: registra el error y sigue. La página
+    Si Gmail falla (SMTP caído, rechazo o tiempo agotado), hace lo mismo que el send_mail() original de
+    Django: registra el error y sigue. La página
     "Revisa tu correo" sale igual, así no se cae con un error 500 ni deja ver qué correos tienen cuenta;
     la persona puede volver a pedirlo.
     """
@@ -77,9 +78,11 @@ class RecuperarContrasenaForm(PasswordResetForm):
                 aviso='El enlace sirve una sola vez y vence en 3 días. Si no lo pediste, ignora este correo: '
                       'tu contraseña sigue igual.',
             )
-        except FALLAS_DEL_CORREO:   # SMTP caído, rechazo o tiempo agotado: se registra y se sigue
+        except FALLAS_DEL_CORREO:
             registro.exception('No se pudo enviar el enlace para crear una contraseña nueva a %s', to_email)
 
 
 class VerificarCodigoForm(forms.Form):
+    """El código de 6 dígitos que llega al correo en el segundo paso del login."""
+
     codigo = forms.CharField(label='Código', max_length=6, min_length=6, validators=[RegexValidator(r'^\d{6}$', 'Escribe los 6 números del código.')])

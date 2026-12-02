@@ -3764,7 +3764,7 @@ a.linea-citas__tarjeta {
 }
 
 
-/* La campana de la barra superior con el número de avisos sin leer (F8) */
+/* La campana de la barra superior con el número de avisos sin leer */
 .panel-campana {
   position: relative;
 }
@@ -3787,7 +3787,7 @@ a.linea-citas__tarjeta {
 }
 
 /* =========================================================
-   Mi cuenta (HU-21, HU-22, HU-13, HU-23): datos a la izquierda; correo, contraseña y términos al costado
+   Mi cuenta: datos a la izquierda; correo, contraseña y términos al costado
    ========================================================= */
 .mi-cuenta {
   display: grid;

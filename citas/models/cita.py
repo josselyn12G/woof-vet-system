@@ -27,9 +27,14 @@ class Cita(models.Model):
 
     Guarda el inicio y el fin del turno y una copia del precio al agendar.
     Nace confirmada; dos citas activas del mismo veterinario no pueden cruzarse.
+
+    - veterinario y servicio usan PROTECT: uno con citas no se borra, así no se pierde la agenda.
+    - fin es el inicio más la duración del servicio; lo calcula AgendaService, no el usuario.
+    - precio es una copia del precio al agendar: si el servicio cambia de precio, la cita conserva el acordado.
+    - Como red de seguridad en la base, dos citas activas del mismo veterinario no empiezan a la misma hora.
+      Las canceladas no cuentan, así su turno vuelve a quedar libre.
     """
     mascota = models.ForeignKey('mascotas.Mascota', on_delete=models.CASCADE, related_name='citas')
-    # PROTECT: un veterinario o un servicio con citas no se borra, así no se pierde la agenda
     veterinario = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -38,9 +43,7 @@ class Cita(models.Model):
     )
     servicio = models.ForeignKey(Servicio, on_delete=models.PROTECT, related_name='citas')
     inicio = models.DateTimeField()
-    # fin = inicio + duración del servicio; lo calcula AgendaService, no el usuario
     fin = models.DateTimeField()
-    # Copia del precio al agendar: si el servicio cambia de precio, la cita conserva el acordado
     precio = models.DecimalField(max_digits=8, decimal_places=2)
     motivo = models.CharField(max_length=200, blank=True)
     estado = models.CharField(max_length=12, choices=EstadoCita.choices, default=EstadoCita.CONFIRMADA)
@@ -55,8 +58,6 @@ class Cita(models.Model):
                 condition=models.Q(fin__gt=models.F('inicio')),
                 name='cita_fin_despues_del_inicio',
             ),
-            # Red de seguridad en la base: dos citas activas del mismo veterinario no empiezan a la misma hora.
-            # Las canceladas no cuentan (~ es NO), así su turno vuelve a quedar libre
             models.UniqueConstraint(
                 fields=['veterinario', 'inicio'],
                 condition=~models.Q(estado=EstadoCita.CANCELADA),

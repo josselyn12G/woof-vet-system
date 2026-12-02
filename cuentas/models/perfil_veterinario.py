@@ -10,7 +10,7 @@ class PerfilVeterinario(models.Model):
     """
     Datos que solo tiene un veterinario (tabla perfil_veterinario del ER, simplificada).
 
-    Solo los veterinarios verificados se ofrecen al agendar (§2.1 paso a). Un veterinario nuevo empieza
+    Solo los veterinarios verificados se ofrecen al agendar. Un veterinario nuevo empieza
     sin verificar hasta que el administrador lo revisa.
     """
     usuario = models.OneToOneField(

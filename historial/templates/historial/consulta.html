@@ -17,7 +17,7 @@
   <form class="consulta" method="post" novalidate>
     {% csrf_token %}
 
-    {# Ficha del paciente: la mascota, su dueño, el último peso y el servicio de la cita (wireframe 5) #}
+    {# Ficha del paciente: la mascota, su dueño, el último peso y el servicio de la cita #}
     <section class="bloque-panel ficha-paciente" aria-label="Paciente">
       <span class="ficha-paciente__foto foto-mascota foto-mascota--{{ mascota.especie.estilo }}" aria-hidden="true">{% include 'mascotas/_avatar.html' %}</span>
       <div class="ficha-paciente__nombre">

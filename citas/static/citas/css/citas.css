@@ -2176,7 +2176,7 @@ fieldset.formulario-panel__campo {
   border-bottom-color: var(--p-acento);
 }
 
-/* Filtro por mascota (RF-15): chips con la foto; la elegida con el tinte naranja */
+/* Filtro por mascota: chips con la foto; la elegida con el tinte naranja */
 .filtro-mascotas {
   display: flex;
   flex-wrap: wrap;
@@ -3791,7 +3791,7 @@ button.cal-cita {
 
 
 /* ==========================================================================
-   Calificar la atención (F7): la cita, las estrellas y la reputación del veterinario
+   Calificar la atención: la cita, las estrellas y la reputación del veterinario
    ========================================================================== */
 .calificar {
   display: grid;
@@ -3997,7 +3997,7 @@ button.cal-cita {
 
 
 /* ==========================================================================
-   Perfil del veterinario (F7): ficha, servicios, opiniones y calificación
+   Perfil del veterinario: ficha, servicios, opiniones y calificación
    ========================================================================== */
 .perfil-vet {
   display: grid;
@@ -4089,7 +4089,7 @@ button.cal-cita {
 
 
 /* ==========================================================================
-   Calificaciones en Mis citas y en la reserva (F7)
+   Calificaciones en Mis citas y en la reserva
    ========================================================================== */
 .boton-cita--acento {
   color: var(--p-acento-texto);
@@ -4154,7 +4154,7 @@ button.cal-cita {
 
 
 /* ==========================================================================
-   Indicadores de la agenda (RF-25): filtros por rango y la ocupación de cada veterinario
+   Indicadores de la agenda: filtros por rango y la ocupación de cada veterinario
    ========================================================================== */
 .filtros--indicadores {
   align-items: flex-end;

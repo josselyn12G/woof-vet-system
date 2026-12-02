@@ -17,18 +17,24 @@ from ..services import UsuarioService
 
 
 class ReporteUsuariosView(AdministradorRequeridoMixin, View):
-    """Descarga las cuentas en CSV (sin contraseñas): lo que hace el botón "Descargar reporte"."""
+    """
+    Descarga las cuentas en CSV (sin contraseñas): lo que hace el botón "Descargar reporte". El archivo empieza
+    con la marca BOM para que Excel lea bien las tildes.
+    """
 
     def get(self, request):
         respuesta = HttpResponse(content_type='text/csv; charset=utf-8')
         respuesta['Content-Disposition'] = f'attachment; filename="woof-cuentas-{timezone.localdate():%Y-%m-%d}.csv"'
-        respuesta.write('﻿')   # para que Excel lea bien las tildes
+        respuesta.write('﻿')
         csv.writer(respuesta).writerows(UsuarioService.filas_del_reporte())
         return respuesta
 
 
 class UsuarioListView(AdministradorRequeridoMixin, BusquedaMixin, ListView):
-    """Usuarios de la clínica para el administrador: buscador y filtro por rol (reemplaza al admin de Django)."""
+    """
+    Usuarios de la clínica para el administrador: buscador y filtro por rol. El botón «Editar» sale solo en las
+    cuentas que quien mira puede gestionar.
+    """
     template_name = 'cuentas/panel/usuarios.html'
     context_object_name = 'usuarios'
     paginate_by = 20
@@ -38,7 +44,6 @@ class UsuarioListView(AdministradorRequeridoMixin, BusquedaMixin, ListView):
 
     def get_context_data(self, **kwargs):
         contexto = super().get_context_data(**kwargs)
-        # "Editar" solo en las cuentas que quien mira puede gestionar
         UsuarioService.marcar_gestionables(self.request.user, contexto['usuarios'])
         contexto['buscar'] = self.buscar()
         contexto['rol_elegido'] = self.request.GET.get('rol', '')

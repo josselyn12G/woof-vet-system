@@ -42,17 +42,17 @@ class HorarioVeterinario(models.Model):
         Valida el bloque antes de guardarlo (lo llaman full_clean() y los formularios).
 
         Comprueba que la hora de fin sea posterior a la de inicio y que el bloque
-        no se superponga con otro del mismo veterinario ese día.
+        no se superponga con otro del mismo veterinario ese día. Dos bloques se cruzan si uno empieza antes
+        de que el otro termine; los bloques seguidos (9:00-10:00 y 10:00-11:00) no se cruzan.
+
+        Si falta un dato no se revisa nada, porque el error de ese campo ya lo muestra el formulario.
         """
-        # Si falta un dato, el error de ese campo ya lo muestra el formulario
         if not (self.veterinario_id and self.fecha and self.hora_inicio and self.hora_fin):
             return
 
         if self.hora_fin <= self.hora_inicio:
             raise ValidationError({'hora_fin': 'La hora de fin debe ser posterior a la hora de inicio.'})
 
-        # Dos bloques se cruzan si uno empieza antes de que el otro termine (RF-07, RF-08).
-        # Los bloques seguidos (9:00-10:00 y 10:00-11:00) no se cruzan
         cruzado = (
             HorarioVeterinario.objects
             .filter(veterinario_id=self.veterinario_id, fecha=self.fecha,

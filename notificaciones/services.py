@@ -1,15 +1,27 @@
 """
-Los avisos de las citas (F8): cada uno se guarda como Notificacion (la campana del panel) y sale por correo.
+Los avisos de las citas: cada uno se guarda como Notificacion (la campana del panel) y sale por correo.
 
-RF-23: al agendar, reprogramar o cancelar avisa al cliente y al veterinario.
-RF-24: el recordatorio de 24 horas lo manda el comando enviar_recordatorios.
-HU-37: el mismo comando avisa al dueño una semana antes de la próxima dosis de cada vacuna.
+- Al agendar, reprogramar o cancelar se avisa al cliente y al veterinario.
+- El recordatorio de 24 horas lo manda el comando enviar_recordatorios.
+- El mismo comando avisa al dueño una semana antes de la próxima dosis de cada vacuna.
 
 Patrón fallback (como en «Mining microservice design patterns», SoCC 2022): el correo (Gmail por SMTP) es un
 servicio externo que puede fallar. El aviso se guarda primero en la base, así que si el correo no sale la persona
 igual lo ve en la campana (el plan B). El comando enviar_recordatorios reintenta esos correos más tarde, como
 máximo MAX_INTENTOS_CORREO veces y nunca al instante: el artículo advierte que reintentar enseguida contra el
 mismo servicio que acaba de fallar es un antipatrón.
+
+Ventanas y límites:
+
+- VENTANA_RECORDATORIO: el recordatorio sale para las citas que empiezan entre 23 y 25 horas desde ahora. Si
+  el comando corre cada hora, cada cita cae en la ventana al menos una vez, y la regla de la base evita
+  repetirlo.
+- ANTICIPACION_VACUNA: el recordatorio de vacuna sale cuando faltan 7 días o menos para la próxima dosis (y
+  todavía no pasó). Si una vacuna se registra con la próxima dosis a 3 días, o el comando no corrió un día,
+  igual se avisa.
+- MAX_INTENTOS_CORREO, ESPERA_ANTES_DE_REINTENTAR y VIGENCIA_DEL_REINTENTO: el correo de un aviso que no salió
+  se intenta como máximo 3 veces en total, la primera en el momento y las demás cuando corre el comando (cada
+  hora), solo si pasó media hora desde que se creó el aviso y hasta 2 días después.
 """
 import logging
 import threading
@@ -27,17 +39,10 @@ from historial.models import VacunaAplicada
 
 from .models import Notificacion, TipoNotificacion
 
-# El recordatorio sale para las citas que empiezan entre 23 y 25 horas desde ahora: si el comando corre
-# cada hora, cada cita cae en la ventana al menos una vez (y la regla de la base evita repetirlo)
 VENTANA_RECORDATORIO = (timedelta(hours=23), timedelta(hours=25))
 
-# El recordatorio de vacuna sale cuando faltan 7 días o menos para la próxima dosis (y todavía no pasó):
-# si una vacuna se registra con la próxima dosis a 3 días, o el comando no corrió un día, igual se avisa
 ANTICIPACION_VACUNA = timedelta(days=7)
 
-# Reintentos del correo de un aviso que no salió (el plan B, la campana, ya lo tiene la persona):
-# como máximo 3 intentos en total, el primero en el momento y los demás cuando corre el comando (cada hora),
-# solo si pasó media hora desde que se creó el aviso y hasta 2 días después (luego ya no tiene sentido)
 MAX_INTENTOS_CORREO = 3
 ESPERA_ANTES_DE_REINTENTAR = timedelta(minutes=30)
 VIGENCIA_DEL_REINTENTO = timedelta(days=2)
@@ -70,8 +75,11 @@ def de_la_cita(cita):
 
 
 class NotificacionService:
+    """
+    Crear y enviar los avisos. Primero van los métodos que guardan y envían; después, uno por cada tipo de
+    aviso.
+    """
 
-    # ---------- Crear y enviar ----------
     @staticmethod
     def avisar(usuario, cita, tipo, mensaje):
         """Guarda el aviso (la campana lo ve enseguida) y lo manda por correo sin hacer esperar a nadie."""
@@ -92,6 +100,7 @@ class NotificacionService:
         nadie más lo contó desde que se leyó el aviso. Así, si el hilo del primer envío y el comando de
         reintentos llegan a la vez, solo uno manda el correo. Se usa update() y no save() para no pisar
         otros campos que pudieron cambiar mientras tanto (por ejemplo leida, si la persona abrió la campana).
+        Si la reserva no pasa, el correo ya salió o lo está enviando otro proceso.
         """
         if not getattr(settings, 'CORREO_AVISOS', True):
             return False
@@ -99,14 +108,14 @@ class NotificacionService:
             pk=notificacion.pk, correo_enviado=False, intentos_correo=notificacion.intentos_correo,
         ).update(intentos_correo=F('intentos_correo') + 1)
         if not reservado:
-            return False   # ya salió o lo está enviando otro proceso
+            return False
         notificacion.intentos_correo += 1
 
         correo = crear_correo(notificacion.usuario, f'Woof · {notificacion.get_tipo_display()}',
                               'notificaciones/correos/notificacion', {'notificacion': notificacion})
         try:
             correo.send()
-        except FALLAS_DEL_CORREO:   # SMTP caído, rechazo o tiempo agotado: se registra y se sigue
+        except FALLAS_DEL_CORREO:
             registro.exception('No se pudo enviar la notificación %s a %s (intento %s de %s)', notificacion.pk,
                                notificacion.usuario.email, notificacion.intentos_correo, MAX_INTENTOS_CORREO)
             return False
@@ -132,17 +141,21 @@ class NotificacionService:
 
     @staticmethod
     def reintentar_correos(ahora=None):
-        """Vuelve a intentar los correos que no salieron (lo llama enviar_recordatorios). Devuelve cuántos salieron."""
+        """
+        Vuelve a intentar los correos que no salieron (lo llama enviar_recordatorios). Devuelve cuántos salieron.
+        Con el correo apagado no hay nada que reintentar: los avisos ya están en la campana.
+        """
         if not getattr(settings, 'CORREO_AVISOS', True):
-            return 0   # con el correo apagado no hay nada que reintentar: los avisos ya están en la campana
+            return 0
         return sum(NotificacionService.enviar(aviso) for aviso in NotificacionService.correos_para_reintentar(ahora))
 
     @staticmethod
     def enviar_sin_esperar(notificacion):
         """
-        El correo sale en un hilo aparte: el SMTP puede tardar varios segundos por correo (EMAIL_TIMEOUT),
-        y con dos avisos por cita la respuesta al agendar se quedaba esperando y parecía que no funcionaba.
-        En las pruebas (AVISOS_EN_SEGUNDO_PLANO=False) se envía en el momento para poder revisar mail.outbox.
+        El correo sale en un hilo aparte: el SMTP puede tardar varios segundos por correo (EMAIL_TIMEOUT) y hay
+        dos avisos por cita, así la respuesta al agendar no espera al correo. Al terminar, el hilo cierra su
+        conexión a la base. En las pruebas (AVISOS_EN_SEGUNDO_PLANO=False) se envía en el momento para poder
+        revisar mail.outbox.
         """
         if not getattr(settings, 'AVISOS_EN_SEGUNDO_PLANO', True):
             NotificacionService.enviar(notificacion)
@@ -152,19 +165,19 @@ class NotificacionService:
             try:
                 NotificacionService.enviar(notificacion)
             finally:
-                connection.close()   # el hilo no deja conexiones abiertas a la base
+                connection.close()
 
         threading.Thread(target=tarea, name=f'aviso-{notificacion.pk}', daemon=True).start()
 
     @staticmethod
     def avisar_a_los_dos(cita, tipo, para_el_cliente, para_el_veterinario):
+        """El mismo aviso para el cliente y para el veterinario, cada uno con su mensaje."""
         cliente = cita.mascota.dueno
         return [
             NotificacionService.avisar(cliente, cita, tipo, para_el_cliente),
             NotificacionService.avisar(cita.veterinario, cita, tipo, para_el_veterinario),
         ]
 
-    # ---------- Cada aviso ----------
     @staticmethod
     def cita_agendada(cita):
         return NotificacionService.avisar_a_los_dos(
@@ -205,7 +218,10 @@ class NotificacionService:
 
     @staticmethod
     def recordatorio(cita):
-        """El recordatorio de 24 horas, solo para el cliente (RF-24). None si ya se le había enviado."""
+        """
+        El recordatorio de 24 horas, solo para el cliente. None si ya se le había enviado (otra ejecución del
+        comando ya lo creó).
+        """
         try:
             with transaction.atomic():
                 notificacion = Notificacion.objects.create(
@@ -214,7 +230,7 @@ class NotificacionService:
                             f'mañana, {cuando(cita.inicio)}. Si no puedes ir, cancélala o reprográmala en Woof.',
                 )
         except IntegrityError:
-            return None   # otra ejecución del comando ya lo creó
+            return None
         NotificacionService.enviar(notificacion)
         return notificacion
 
@@ -231,7 +247,10 @@ class NotificacionService:
 
     @staticmethod
     def recordatorio_vacuna(aplicada, hoy=None):
-        """El aviso de la próxima dosis, solo para el dueño (HU-37). None si ya se le había enviado."""
+        """
+        El aviso de la próxima dosis, solo para el dueño. None si ya se le había enviado (otra ejecución del
+        comando ya lo creó).
+        """
         hoy = hoy or timezone.localdate()
         mascota = aplicada.mascota
         try:
@@ -243,7 +262,7 @@ class NotificacionService:
                             f'Agenda su cita de vacunación en Woof para mantener su carnet al día.',
                 )
         except IntegrityError:
-            return None   # otra ejecución del comando ya lo creó
+            return None
         NotificacionService.enviar(notificacion)
         return notificacion
 

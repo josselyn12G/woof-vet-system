@@ -11,18 +11,22 @@ from django.utils import timezone
 from .catalogo import Especie, Raza
 
 
-# Validador: la fecha de nacimiento no puede ser futura
 def validar_fecha_no_futura(fecha):
+    """La fecha de nacimiento no puede ser futura."""
     if fecha and fecha > timezone.localdate():
         raise ValidationError('La fecha de nacimiento no puede ser futura.')
 
 
 class Sexos(models.TextChoices):
+    """El sexo de la mascota."""
+
     MACHO = 'M', 'Macho'
     HEMBRA = 'H', 'Hembra'
 
 
 class MascotaQuerySet(models.QuerySet):
+    """Consultas de mascotas que se reutilizan en las listas y las fichas."""
+
     def con_foto(self):
         """Sin traer los bytes de la foto (defer), pero sabiendo si tiene una: tiene_foto basta para mostrarla.
         Trae también la especie y la raza, que se muestran en todas las tarjetas."""
@@ -31,11 +35,19 @@ class MascotaQuerySet(models.QuerySet):
         )
 
     def del_dueno(self, dueno):
+        """Las mascotas de ese dueño."""
         return self.filter(dueno=dueno)
 
 
 class Mascota(models.Model):
-    # El dueño no va en el formulario: la vista lo toma de request.user
+    """
+    La ficha de una mascota de un cliente.
+
+    - dueno: no va en el formulario; la vista lo toma de request.user.
+    - especie y raza usan PROTECT: una especie o una raza con mascotas no se borra, se desactiva.
+    - foto: se guarda dentro de la base (Neon), ya reducida a WEBP, así la ve cualquiera que use la misma base
+      sin depender de archivos en una computadora. La entrega la vista FotoMascotaView.
+    """
     dueno = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -43,7 +55,6 @@ class Mascota(models.Model):
         verbose_name='dueño',
     )
     nombre = models.CharField(max_length=60)
-    # PROTECT: una especie o una raza con mascotas no se borra (se desactiva)
     especie = models.ForeignKey(Especie, on_delete=models.PROTECT, related_name='mascotas')
     raza = models.ForeignKey(Raza, on_delete=models.PROTECT, related_name='mascotas', null=True, blank=True)
     sexo = models.CharField(max_length=1, choices=Sexos.choices, blank=True)
@@ -54,15 +65,12 @@ class Mascota(models.Model):
         'peso (kg)', max_digits=5, decimal_places=2, null=True, blank=True,
         validators=[MinValueValidator(Decimal('0.01'), 'El peso debe ser mayor que 0.')],
     )
-    # La foto se guarda dentro de la base (Neon), ya reducida a WEBP: así la ve cualquiera que use
-    # la misma base, sin depender de archivos en una computadora. La entrega la vista FotoMascotaView
     foto = models.BinaryField(null=True, blank=True, editable=False)
     creado = models.DateTimeField(auto_now_add=True)
     actualizado = models.DateTimeField(auto_now=True)
 
     objects = MascotaQuerySet.as_manager()
 
-    # Clase que aporta metadatos al modelo
     class Meta:
         verbose_name = 'mascota'
         verbose_name_plural = 'mascotas'
@@ -78,20 +86,23 @@ class Mascota(models.Model):
         return self.nombre
 
     def clean(self):
-        # La raza tiene que ser de la especie elegida (un "Siamés" no puede ser perro)
+        """La raza tiene que ser de la especie elegida: un «Siamés» no puede ser perro."""
         if self.raza_id and self.especie_id and self.raza.especie_id != self.especie_id:
             raise ValidationError({'raza': 'Esa raza no es de la especie elegida.'})
 
-    # Edad en texto ("2 años y 3 meses"); None si no se registró la fecha de nacimiento
     @property
     def edad(self):
+        """
+        La edad en texto («2 años y 3 meses»); None si no se registró la fecha de nacimiento. Si todavía no
+        cumple el mes en curso, ese mes no se cuenta.
+        """
         if not self.fecha_nacimiento:
             return None
 
         hoy = timezone.localdate()
         meses = (hoy.year - self.fecha_nacimiento.year) * 12 + hoy.month - self.fecha_nacimiento.month
         if hoy.day < self.fecha_nacimiento.day:
-            meses -= 1  # todavía no cumple el mes en curso
+            meses -= 1
         anios, meses = divmod(max(meses, 0), 12)
 
         partes = []

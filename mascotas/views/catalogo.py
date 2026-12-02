@@ -23,35 +23,41 @@ class EspecieListView(SuperadminRequeridoMixin, TemplateView):
 
 
 class EspecieCreateView(CatalogoFormularioMixin, CreateView):
+    """Agrega una especie al catálogo."""
     form_class = EspecieForm
     success_message = 'Se agregó la especie %(nombre)s.'
 
 
 class EspecieUpdateView(CatalogoFormularioMixin, UpdateView):
+    """Edita una especie del catálogo."""
     model = Especie
     form_class = EspecieForm
     success_message = 'Se guardaron los cambios de %(nombre)s.'
 
 
 class RazaCreateView(CatalogoFormularioMixin, CreateView):
+    """Agrega una raza. Con ?especie=<id> (desde «Agregar raza» de una especie) la especie queda elegida."""
     form_class = RazaForm
     success_message = 'Se agregó la raza %(nombre)s.'
 
     def get_initial(self):
-        # ?especie=<id> desde el "Agregar raza" de una especie
         return {'especie': self.request.GET.get('especie')}
 
 
 class RazaUpdateView(CatalogoFormularioMixin, UpdateView):
+    """Edita una raza del catálogo."""
     model = Raza
     form_class = RazaForm
     success_message = 'Se guardaron los cambios de %(nombre)s.'
 
 
 class CatalogoEliminarView(SuperadminRequeridoMixin, View):
-    """Borra una especie o una raza (POST). Si alguna mascota la usa no se borra: se ofrece desactivarla."""
+    """
+    Borra una especie o una raza (POST). Si alguna mascota la usa no se borra: se ofrece desactivarla.
+    consulta es la función del service que da las especies o las razas.
+    """
     http_method_names = ['post']
-    consulta = None   # la función del servicio que da las especies o las razas
+    consulta = None
 
     def post(self, request, pk):
         elemento = get_object_or_404(self.consulta(), pk=pk)
@@ -63,8 +69,10 @@ class CatalogoEliminarView(SuperadminRequeridoMixin, View):
 
 
 class EspecieEliminarView(CatalogoEliminarView):
+    """Borra una especie sin mascotas."""
     consulta = staticmethod(CatalogoService.especies)
 
 
 class RazaEliminarView(CatalogoEliminarView):
+    """Borra una raza sin mascotas."""
     consulta = staticmethod(CatalogoService.razas)

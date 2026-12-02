@@ -31,6 +31,8 @@ class HistorialService:
         """
         Las consultas de la mascota de la más nueva a la más vieja, cada una con su receta y sus vacunas,
         y todas sus vacunas aplicadas (también las cargadas sin consulta), para la línea de tiempo y el carnet.
+        Las vacunas llevan su estado (al día, próxima, vencida), como en el carnet, y los tratamientos en curso
+        son lo que el dueño tiene que darle hoy: van arriba de todo, bien a la vista.
         """
         vacunas = VacunaAplicada.objects.select_related('vacuna', 'veterinario')
         consultas = (
@@ -41,9 +43,7 @@ class HistorialService:
         consultas = list(consultas)
         return {
             'consultas': consultas,
-            # Con su estado (al día, próxima, vencida), como en el carnet
             'vacunas': CarnetService.carnet(mascota),
-            # Lo que el dueño tiene que darle hoy: va arriba de todo, bien a la vista
             'tratamientos': [
                 receta for consulta in consultas for receta in consulta.prescripciones.all() if receta.en_curso
             ],
@@ -55,19 +55,22 @@ class HistorialService:
         Lo que muestran las tarjetas de la historia (y el PDF): cifras, el estado del carnet, el peso en cada
         consulta (las últimas 6, para el gráfico de barras) y la próxima vacuna con cuánto falta.
         Recibe las consultas ya cargadas (de_la_mascota) para no volver a pedirlas.
+
+        - Las cifras del carnet cuentan solo la última dosis de cada vacuna.
+        - El peso va de la consulta más vieja a la más nueva, con la altura de cada barra relativa a la más alta.
+        - La próxima vacuna es la próxima dosis más cercana que todavía no pasó; el anillo marca cuánto del
+          refuerzo ya corrió.
         """
         hoy = hoy or timezone.localdate()
         carnet = CarnetService.carnet(mascota, hoy)
-        vigentes = [linea for linea in carnet if linea.estado != REFORZADA[0]]   # la última dosis de cada vacuna
+        vigentes = [linea for linea in carnet if linea.estado != REFORZADA[0]]
         cuenta = {clave: sum(1 for linea in vigentes if linea.estado == clave) for clave, _ in (AL_DIA, PROXIMA, VENCIDA)}
 
-        # Peso: de la consulta más vieja a la más nueva, con la altura de cada barra relativa a la más alta
         pesos = [(c.fecha, c.peso_kg) for c in reversed(consultas) if c.peso_kg][-6:]
         maximo = max((peso for _, peso in pesos), default=0)
         barras = [{'fecha': fecha, 'peso': peso, 'alto': round(float(peso) * 100 / float(maximo)) if maximo else 0}
                   for fecha, peso in pesos]
 
-        # Próxima vacuna: la próxima dosis más cercana que todavía no pasó; el anillo marca cuánto del refuerzo ya corrió
         futuras = sorted((linea for linea in vigentes if linea.proxima_dosis and linea.proxima_dosis >= hoy),
                          key=lambda linea: linea.proxima_dosis)
         proxima = None
@@ -104,7 +107,8 @@ class HistorialService:
         """
         La línea de tiempo de la historia: cada consulta, cada vacuna aplicada y cada receta como un registro,
         de lo más nuevo a lo más viejo y agrupados por mes [(primer día del mes, [registro, ...]), ...].
-        Cada registro sabe su tipo (para el filtro Todas / Consultas / Vacunas / Recetas) y su ícono.
+        Cada registro sabe su tipo (para el filtro Todas / Consultas / Vacunas / Recetas) y su ícono. Las recetas
+        dicen «En curso», «Por empezar» o «Terminado» según Prescripcion.en_curso y su fecha de inicio.
         """
         hoy = hoy or timezone.localdate()
         ahora = timezone.now()
@@ -120,7 +124,6 @@ class HistorialService:
                 'tono': 'acento' if recetas else 'neutro', 'consulta': consulta, 'recetas': recetas, 'vacunas': vacunas,
             })
             for receta in recetas:
-                # en_curso es propiedad de Prescripcion; las que ya acabaron dicen «Terminado»
                 insignia = 'En curso' if receta.en_curso else 'Por empezar' if ahora < receta.fecha_inicio else 'Terminado'
                 registros.append({
                     'tipo': 'receta', 'icono': 'bi-capsule', 'cuando': receta.fecha_inicio,
@@ -156,7 +159,7 @@ class HistorialService:
 
     @staticmethod
     def puede_registrar_consulta(cita):
-        """Solo una cita atendida que todavía no tiene consulta (RF-20)."""
+        """Solo una cita atendida que todavía no tiene consulta."""
         return cita.estado == EstadoCita.ATENDIDA and not Consulta.objects.filter(cita=cita).exists()
 
     @staticmethod
@@ -180,7 +183,8 @@ class HistorialService:
     def guardar_consulta(consulta_form, recetas, vacunas):
         """
         Guarda la consulta, su receta y sus vacunas como una sola operación: si algo falla, no queda nada a medias.
-        Los formularios ya vienen validados por la vista. Si se escribió el peso, pasa a ser el peso de la mascota.
+        Los formularios ya vienen validados por la vista. Si se escribió el peso, pasa a ser el peso de la mascota
+        con un update(), que solo cambia el peso sin pasar por el formulario de la mascota.
         """
         with transaction.atomic():
             consulta = consulta_form.save()
@@ -189,6 +193,5 @@ class HistorialService:
             vacunas.instance = consulta
             vacunas.save()
             if consulta.peso_kg:
-                # update(): solo cambia el peso, sin pasar por el formulario de la mascota
                 Mascota.objects.filter(pk=consulta.mascota_id).update(peso_kg=consulta.peso_kg)
         return consulta

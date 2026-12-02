@@ -1,3 +1,10 @@
+"""
+Consultas de citas para cada pantalla: Mis citas del cliente, la agenda del veterinario y la gestión de la
+clínica.
+
+- VISTAS_CITAS: las pestañas de Mis citas (cliente), del valor en la URL (?vista=) al nombre que se muestra.
+- VISTAS_GESTION: las pestañas de la gestión de citas (administrador).
+"""
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -9,9 +16,7 @@ from citas.services.formato import minutos, texto_duracion
 from cuentas.models import Roles
 from cuentas.services import VERIFICADO
 
-# Pestañas de Mis citas (cliente): valor en la URL (?vista=) -> nombre que se muestra
 VISTAS_CITAS = {'proximas': 'Próximas', 'pasadas': 'Pasadas', 'canceladas': 'Canceladas'}
-# Pestañas de la gestión de citas (administrador)
 VISTAS_GESTION = {'proximas': 'Próximas', 'hoy': 'Hoy', 'pasadas': 'Pasadas', 'todas': 'Todas'}
 
 
@@ -28,17 +33,22 @@ def con_foto_de_la_mascota(citas):
 
 
 class CitaService:
-    """Consultas de citas para cada pantalla: Mis citas, la agenda del veterinario y la gestión de la clínica."""
+    """
+    Consultas de citas para cada pantalla: Mis citas, la agenda del veterinario y la gestión de la clínica.
 
-    # ---------- Cliente ----------
+    Los métodos van en este orden: los del cliente, los del veterinario, los del administrador y, al final,
+    los que buscan una cita de la URL (las vistas responden 404 si no está en la consulta).
+    """
+
     @staticmethod
     def del_cliente(cliente, vista='proximas', mascota=None):
         """
         Las citas de las mascotas del cliente repartidas en próximas, pasadas y canceladas,
         con las de la pestaña elegida agrupadas por día: [(fecha, [citas]), ...].
 
-        Con mascota (una del cliente, RF-15), las pestañas y sus cantidades muestran solo las de esa mascota;
-        el lateral (próxima y última cita) sigue siendo el resumen de todas.
+        Con mascota (una del cliente), las pestañas y sus cantidades muestran solo las de esa mascota;
+        el lateral (próxima y última cita) sigue siendo el resumen de todas. Una cita atendida y sin calificación
+        queda por_calificar: su tarjeta muestra el botón «Calificar».
         """
         ahora = timezone.now()
         citas = con_foto_de_la_mascota(
@@ -46,7 +56,6 @@ class CitaService:
             .select_related('mascota', 'servicio', 'veterinario', 'calificacion')
         )
         for cita in citas:
-            # Atendida y sin calificación: la tarjeta muestra el botón "Calificar"
             cita.por_calificar = cita.estado == EstadoCita.ATENDIDA and not hasattr(cita, 'calificacion')
         proximas = [c for c in citas if c.estado == EstadoCita.CONFIRMADA and c.inicio > ahora]
         canceladas = sorted((c for c in citas if c.estado == EstadoCita.CANCELADA), key=lambda c: c.inicio, reverse=True)
@@ -69,18 +78,25 @@ class CitaService:
 
     @staticmethod
     def proximas_del_cliente(cliente, cantidad=4):
+        """Las próximas citas confirmadas de sus mascotas."""
         return list(
             Cita.objects.filter(mascota__dueno=cliente, estado=EstadoCita.CONFIRMADA, inicio__gt=timezone.now())
             .select_related('mascota', 'servicio', 'veterinario')[:cantidad]
         )
 
-    # ---------- Veterinario ----------
     @staticmethod
     def agenda_del_dia(veterinario, fecha):
         """
         La agenda del veterinario ese día: sus citas en orden de hora (con la foto de la mascota, la duración
         y si ya se pueden cerrar), un resumen por estado, los bloques de su horario y la semana de ese día
         con cuántas citas tiene cada uno (para cambiar de día).
+
+        - puede_cerrarse: la cita está confirmada y ya empezó; el veterinario la cierra como atendida o no asistió.
+        - tiene_consulta: en una atendida, el botón dice «Registrar consulta» o, si ya la tiene, «Ver consulta».
+        - La semana cuenta las citas activas de cada día, de lunes a domingo.
+        - indice_ahora: la línea de «ahora» va antes de la primera cita que todavía no empieza (solo si se mira
+          hoy).
+        - avance: cuánto del día ya se cerró (atendidas y no asistió sobre las citas activas).
         """
         ahora = timezone.now()
         hoy = timezone.localdate()
@@ -91,16 +107,13 @@ class CitaService:
         )
         for cita in citas:
             cita.duracion = texto_duracion(int((cita.fin - cita.inicio).total_seconds() // 60))
-            # Confirmada y ya empezó: el veterinario la cierra como atendida o no asistió
             cita.puede_cerrarse = cita.estado == EstadoCita.CONFIRMADA and cita.inicio <= ahora
-            # Atendida: el botón dice "Registrar consulta" o, si ya la tiene, "Ver consulta" (RF-20)
             cita.tiene_consulta = hasattr(cita, 'consulta')
 
         bloques = list(HorarioVeterinario.objects.filter(veterinario=veterinario, fecha=fecha))
         for bloque in bloques:
             bloque.duracion = texto_duracion(minutos(bloque))
 
-        # La semana de ese día (lunes a domingo) con las citas activas de cada día
         lunes = fecha - timedelta(days=fecha.weekday())
         por_dia = {}
         for inicio in (
@@ -112,7 +125,6 @@ class CitaService:
 
         contar = {estado: sum(1 for cita in citas if cita.estado == estado) for estado in EstadoCita.values}
         activas = len(citas) - contar[EstadoCita.CANCELADA]
-        # La línea de "ahora" va antes de la primera cita que todavía no empieza (solo si se mira hoy)
         indice_ahora = None
         if fecha == hoy and citas:
             indice_ahora = next((i for i, cita in enumerate(citas) if cita.inicio > ahora), len(citas))
@@ -125,7 +137,6 @@ class CitaService:
                 'atendidas': contar[EstadoCita.ATENDIDA],
                 'no_asistio': contar[EstadoCita.NO_ASISTIO],
                 'canceladas': contar[EstadoCita.CANCELADA],
-                # Cuánto del día ya se cerró (atendidas y no asistió sobre las citas activas)
                 'avance': round((contar[EstadoCita.ATENDIDA] + contar[EstadoCita.NO_ASISTIO]) * 100 / activas)
                 if activas else 0,
             },
@@ -138,10 +149,12 @@ class CitaService:
             ],
         }
 
-    # ---------- Administrador ----------
     @staticmethod
     def de_la_clinica(vista='proximas', buscar='', estado='', veterinario=None, servicio=None):
-        """Todas las citas de la clínica con los filtros de la gestión (todos opcionales)."""
+        """
+        Todas las citas de la clínica con los filtros de la gestión (todos opcionales). Un estado inventado en
+        la URL se ignora.
+        """
         ahora = timezone.now()
         citas = Cita.objects.select_related('mascota', 'mascota__dueno', 'servicio', 'veterinario')
         if vista == 'hoy':
@@ -160,7 +173,7 @@ class CitaService:
                 | Q(mascota__dueno__username__icontains=buscar) | Q(mascota__dueno__cedula__icontains=buscar)
                 | Q(motivo__icontains=buscar)
             )
-        if estado in EstadoCita.values:   # un estado inventado en la URL se ignora
+        if estado in EstadoCita.values:
             citas = citas.filter(estado=estado)
         if veterinario:
             citas = citas.filter(veterinario=veterinario)
@@ -201,9 +214,9 @@ class CitaService:
             veterinarios = veterinarios.filter(VERIFICADO)
         return veterinarios.order_by('first_name', 'last_name', 'username')
 
-    # ---------- Una cita de la URL (las vistas responden 404 si no está en la consulta) ----------
     @staticmethod
     def todas():
+        """Todas las citas: la gestión busca aquí la de la URL."""
         return Cita.objects.all()
 
     @staticmethod
@@ -213,4 +226,5 @@ class CitaService:
 
     @staticmethod
     def atendidas_por(veterinario):
+        """Solo las citas del veterinario: la de otro no está (404)."""
         return Cita.objects.filter(veterinario=veterinario)

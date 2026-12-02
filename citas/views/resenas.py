@@ -1,5 +1,5 @@
 """
-F7: las opiniones de los clientes vistas desde adentro de la clínica.
+Las opiniones de los clientes vistas desde adentro de la clínica.
 
 - El veterinario ve todas las que recibió (Mis calificaciones), con su promedio y la distribución.
 - El administrador ve las de toda la clínica (Reseñas): el desempeño de cada veterinario y cada opinión.
@@ -18,6 +18,7 @@ class ListaDeCalificacionesMixin:
     paginate_by = 15
 
     def crear_filtros(self):
+        """El formulario de filtros de cada pantalla."""
         raise NotImplementedError
 
     def get_queryset(self):
@@ -25,6 +26,7 @@ class ListaDeCalificacionesMixin:
         return CalificacionService.filtradas(**self.datos_filtro())
 
     def datos_filtro(self):
+        """Los filtros elegidos, listos para CalificacionService.filtradas()."""
         return self.filtros.filtros()
 
     def get_context_data(self, **kwargs):
@@ -40,14 +42,16 @@ class ListaDeCalificacionesMixin:
 
 
 class MisCalificacionesView(VeterinarioRequeridoMixin, ListaDeCalificacionesMixin, ListView):
-    """Las calificaciones que le dieron sus clientes: promedio, distribución y cada opinión (solo las suyas)."""
+    """
+    Las calificaciones que le dieron sus clientes: promedio, distribución y cada opinión. Siempre las del
+    veterinario que entra, nunca las de otro.
+    """
     template_name = 'citas/mis_calificaciones.html'
 
     def crear_filtros(self):
         return FiltroCalificacionesForm(self.request.GET)
 
     def datos_filtro(self):
-        # Siempre las del veterinario que entra: nunca las de otro
         return {**self.filtros.filtros(), 'veterinario': self.request.user}
 
     def get_context_data(self, **kwargs):
@@ -59,7 +63,8 @@ class MisCalificacionesView(VeterinarioRequeridoMixin, ListaDeCalificacionesMixi
 class ResenasView(AdministradorRequeridoMixin, ListaDeCalificacionesMixin, ListView):
     """
     Reseñas de la clínica: cifras generales, el desempeño de cada veterinario según sus calificaciones
-    y todas las opiniones, filtrables por veterinario y por estrellas.
+    y todas las opiniones, filtrables por veterinario y por estrellas. Las cifras y la distribución siguen al
+    veterinario elegido (o a toda la clínica).
     """
     template_name = 'citas/gestion/resenas.html'
 
@@ -70,7 +75,6 @@ class ResenasView(AdministradorRequeridoMixin, ListaDeCalificacionesMixin, ListV
         contexto = super().get_context_data(**kwargs)
         veterinario = self.filtros.filtros()['veterinario']
         contexto.update({
-            # Las cifras y la distribución siguen al veterinario elegido (o a toda la clínica)
             'reputacion': CalificacionService.resumen(CalificacionService.filtradas(veterinario), recientes=0),
             'veterinario': veterinario,
             'desempeno': CalificacionService.desempeno_por_veterinario(CitaService.veterinarios()),

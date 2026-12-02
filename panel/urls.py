@@ -1,10 +1,15 @@
+"""
+Rutas del panel, incluidas en /panel/.
+
+/panel/ redirige a la portada del rol de quien inició sesión; cada portada solo la abre su rol (403 para los
+demás).
+"""
 from django.urls import path
 
 from . import views
 
 app_name = 'panel'
 
-# Se incluye en /panel/: /panel/ redirige a la portada del rol; cada portada solo la abre su rol (403 para los demás)
 urlpatterns = [
     path('', views.PanelView.as_view(), name='panel'),
     path('cliente/', views.InicioClienteView.as_view(), name='inicio_cliente'),

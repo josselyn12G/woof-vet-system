@@ -1,3 +1,9 @@
+"""
+Las cuentas de Woof: búsquedas, el reporte y la política de quién gestiona a quién.
+
+ROLES_QUE_ASIGNA: el superadministrador da cualquier rol; el administrador solo maneja clientes y
+veterinarios.
+"""
 from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
@@ -8,7 +14,6 @@ from django.utils import timezone
 
 from cuentas.models import ROLES_DEL_PERSONAL, Roles
 
-# El superadministrador da cualquier rol; el administrador solo maneja clientes y veterinarios
 ROLES_QUE_ASIGNA = {
     Roles.SUPERADMIN: tuple(Roles.values),
     Roles.ADMINISTRADOR: (Roles.CLIENTE, Roles.VETERINARIO),
@@ -27,10 +32,13 @@ class PoliticaDeCuentas:
 
     @staticmethod
     def roles_asignables(actor, persona=None):
-        """Los roles que el actor puede dar, como (valor, nombre). Su propia cuenta conserva el rol que tiene."""
+        """
+        Los roles que el actor puede dar, como (valor, nombre). El rol actual de la persona siempre se puede
+        dejar como está, así su propia cuenta conserva el rol que tiene.
+        """
         valores = set(ROLES_QUE_ASIGNA.get(actor.rol, ()))
         if persona is not None:
-            valores.add(persona.rol)   # el rol actual siempre se puede dejar como está
+            valores.add(persona.rol)
         return [(valor, nombre) for valor, nombre in Roles.choices if valor in valores]
 
     @staticmethod
@@ -87,10 +95,11 @@ class UsuarioService:
 
     @staticmethod
     def buscar(texto='', rol=''):
+        """Las cuentas, de la más nueva a la más vieja, filtradas por texto y rol; un rol inventado se ignora."""
         usuarios = get_user_model().objects.select_related('perfil_veterinario').order_by('-date_joined')
         if texto:
             usuarios = usuarios.filter(filtro_de_busqueda(texto))
-        if rol in Roles.values:  # un rol inventado en la URL se ignora
+        if rol in Roles.values:
             usuarios = usuarios.filter(rol=rol)
         return usuarios
 

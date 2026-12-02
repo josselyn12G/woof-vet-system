@@ -1,4 +1,4 @@
-"""HU-13: verificar el correo con un enlace firmado que llega al registrarse (o al cambiar el correo)."""
+"""Verificar el correo con un enlace firmado que llega al registrarse (o al cambiar el correo)."""
 import logging
 
 from django.contrib.auth import get_user_model
@@ -27,6 +27,7 @@ token_de_verificacion = TokenDeVerificacion()
 
 
 def enlace_de_verificacion(request, usuario):
+    """La URL absoluta, con el id y el token, que verifica el correo del usuario."""
     uid = urlsafe_base64_encode(force_bytes(usuario.pk))
     ruta = reverse('cuentas:verificar_correo', args=[uid, token_de_verificacion.make_token(usuario)])
     return request.build_absolute_uri(ruta)
@@ -35,8 +36,8 @@ def enlace_de_verificacion(request, usuario):
 def enviar_verificacion(request, usuario):
     """
     Envía el enlace para verificar el correo. Si el correo no sale (SMTP caído), no rompe el registro ni el cambio
-    de datos: queda en el registro de errores y la persona puede pedirlo otra vez desde Mi cuenta.
-    Devuelve True si se envió.
+    de datos (ni con un rechazo o un tiempo agotado): queda en el registro de errores y la persona puede pedirlo
+    otra vez desde Mi cuenta. Devuelve True si se envió.
     """
     try:
         enviar_correo_con_enlace(
@@ -49,19 +50,22 @@ def enviar_verificacion(request, usuario):
             aviso='El enlace vence en 3 días. Si no creaste una cuenta en Woof, ignora este correo.',
         )
         return True
-    except FALLAS_DEL_CORREO:   # SMTP caído, rechazo o tiempo agotado: se registra y se sigue
+    except FALLAS_DEL_CORREO:
         registro.exception('No se pudo enviar la verificación del correo a %s', usuario.email)
         return False
 
 
 def verificar_correo(uidb64, token):
-    """El usuario del enlace con su correo ya verificado, o None si el enlace no es válido o venció."""
+    """
+    El usuario del enlace con su correo ya verificado, o None si el enlace no es válido o venció. Abrir el
+    enlace dos veces no es un error.
+    """
     try:
         usuario = get_user_model().objects.get(pk=force_str(urlsafe_base64_decode(uidb64)))
     except (TypeError, ValueError, OverflowError, get_user_model().DoesNotExist):
         return None
     if usuario.correo_verificado:
-        return usuario   # abrir el enlace dos veces no es un error
+        return usuario
     if not token_de_verificacion.check_token(usuario, token):
         return None
     usuario.correo_verificado = True

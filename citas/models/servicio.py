@@ -13,7 +13,8 @@ class Servicio(models.Model):
     Representa un servicio que ofrece la clínica, como consulta general o vacunación.
 
     Su duración define el largo de cada turno al agendar y su precio se copia
-    en la cita. Solo lo pueden atender los veterinarios asignados.
+    en la cita. Solo lo pueden atender los veterinarios asignados. Un servicio desactivado ya no se ofrece
+    al agendar, pero las citas pasadas lo conservan.
     """
     nombre = models.CharField(max_length=80, unique=True)
     descripcion = models.TextField('descripción', blank=True)
@@ -24,7 +25,6 @@ class Servicio(models.Model):
         'precio ($)', max_digits=8, decimal_places=2,
         validators=[MinValueValidator(Decimal('0.01'), 'El precio debe ser mayor que 0.')],
     )
-    # Un servicio desactivado ya no se ofrece al agendar, pero las citas pasadas lo conservan
     activo = models.BooleanField(default=True)
     veterinarios = models.ManyToManyField(
         settings.AUTH_USER_MODEL,

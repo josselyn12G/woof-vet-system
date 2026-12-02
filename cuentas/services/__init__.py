@@ -5,7 +5,7 @@ Lógica de cuentas fuera de las vistas.
 - usuarios: búsquedas de cuentas y la política de quién gestiona a quién (administrador y superadministrador).
 - perfiles: el perfil del veterinario y el filtro de veterinarios verificados.
 - ubicacion: país → provincia → ciudad (listas de los desplegables y que encajen entre sí).
-- verificacion: el enlace para verificar el correo (HU-13).
+- verificacion: el enlace para verificar el correo.
 """
 from .doble_factor import (
     cancelar_login_pendiente, completar_login, enviar_codigo, generar_codigo, hay_login_pendiente,

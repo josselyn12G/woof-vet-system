@@ -39,7 +39,10 @@ class UsuarioRolForm(RolSegunQuienEditaMixin, forms.ModelForm):
 
 
 class PersonalCreacionForm(RolSegunQuienEditaMixin, UserCreationForm):
-    """El superadministrador crea la cuenta de un veterinario o de un administrador, con su contraseña inicial."""
+    """
+    El superadministrador crea la cuenta de un veterinario o de un administrador (no de cliente), con su
+    contraseña inicial. UserCreationForm enfoca el usuario; aquí el primer campo es el nombre.
+    """
 
     class Meta:
         model = Usuario
@@ -49,13 +52,11 @@ class PersonalCreacionForm(RolSegunQuienEditaMixin, UserCreationForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Una cuenta nueva del personal es de veterinario o de administrador (no de cliente)
         self.fields['rol'].choices = [(valor, nombre) for valor, nombre in self.fields['rol'].choices
                                       if valor in (Roles.VETERINARIO, Roles.ADMINISTRADOR)]
         self.fields['rol'].initial = Roles.VETERINARIO
         for campo in ('first_name', 'last_name'):
             self.fields[campo].required = True
-        # UserCreationForm enfoca el usuario; aquí el primer campo es el nombre
         self.fields['username'].widget.attrs.pop('autofocus', None)
         self.fields['first_name'].widget.attrs['autofocus'] = True
         self.fields['password1'].label = 'Contraseña inicial'

@@ -28,23 +28,15 @@ from .horarios import (
 )
 
 __all__ = [
-    # catalogo
     'ServicioListView', 'ServicioCreateView', 'ServicioUpdateView', 'ServicioEstadoView', 'ServicioDeleteView',
-    # horarios
     'MiHorarioView', 'HorarioEditarView', 'HorarioEliminarView', 'CopiarSemanaView', 'MisServiciosView',
     'GestionHorarioView', 'GestionHorarioEditarView', 'GestionHorarioEliminarView', 'GestionCopiarSemanaView',
     'GestionServiciosVeterinarioView',
-    # agendar
     'AgendarCitaView', 'TurnosDelDiaView', 'DiasDisponiblesView', 'MisCitasView', 'CancelarCitaView',
     'ReprogramarCitaView', 'ReprogramarDiasView', 'ReprogramarHorasView',
-    # calificaciones
     'CalificarCitaView',
-    # perfil
     'PerfilVeterinarioView',
-    # resenas
     'MisCalificacionesView', 'ResenasView',
-    # agenda
     'AgendaVeterinarioView', 'ResultadoCitaView', 'PacientesView',
-    # gestion
     'GestionCitasView', 'GestionCancelarCitaView', 'GestionHorariosView', 'IndicadoresView',
 ]
