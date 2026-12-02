@@ -2,7 +2,7 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import TemplateView
 
-from .campana import CampanaService
+from ..services import CampanaService
 
 
 class NotificacionesView(LoginRequiredMixin, TemplateView):

@@ -7,7 +7,7 @@ contexto solo necesitan esto, no cómo se crean, se envían o se reintentan los 
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from .models import Notificacion
+from ..models import Notificacion
 
 
 class CampanaService:

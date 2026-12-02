@@ -24,9 +24,8 @@ from cuentas.models import Roles
 from historial.models import Vacuna, VacunaAplicada
 from mascotas.tests import crear_mascota, crear_usuario
 
-from .campana import CampanaService
 from .models import Notificacion, TipoNotificacion
-from .services import MAX_INTENTOS_CORREO, NotificacionService
+from .services import MAX_INTENTOS_CORREO, CampanaService, NotificacionService
 
 
 class AvisosDeCitasTests(TestCase):
@@ -56,7 +55,7 @@ class AvisosDeCitasTests(TestCase):
         agendar() ya ejecuta los avisos de on_commit. Sale un hilo por aviso (cliente y veterinario), nada se
         envía mientras responde la reserva y la campana ya tiene los dos avisos.
         """
-        with patch('notificaciones.services.threading.Thread') as hilo:
+        with patch('notificaciones.services.avisos.threading.Thread') as hilo:
             self.agendar()
         self.assertEqual(hilo.call_count, 2)
         self.assertEqual(hilo.return_value.start.call_count, 2)
@@ -121,7 +120,7 @@ class AvisosDeCitasTests(TestCase):
 
     def test_si_el_correo_falla_la_cita_y_el_aviso_quedan(self):
         with patch('django.core.mail.EmailMultiAlternatives.send', side_effect=OSError('SMTP caído')), \
-                self.assertLogs('notificaciones.services', level='ERROR'):
+                self.assertLogs('notificaciones.services.avisos', level='ERROR'):
             cita = self.agendar()
         self.assertEqual(cita.estado, EstadoCita.CONFIRMADA)
         self.assertEqual(Notificacion.objects.count(), 2)
@@ -168,7 +167,7 @@ class ReintentoDeCorreosTests(TestCase):
 
     def test_si_el_correo_falla_cuenta_el_intento_y_queda_pendiente(self):
         aviso = self.aviso()
-        with self.smtp_caido(), self.assertLogs('notificaciones.services', level='ERROR'):
+        with self.smtp_caido(), self.assertLogs('notificaciones.services.avisos', level='ERROR'):
             self.assertFalse(NotificacionService.enviar(aviso))
         aviso.refresh_from_db()
         self.assertFalse(aviso.correo_enviado)
@@ -226,7 +225,7 @@ class ReintentoDeCorreosTests(TestCase):
     def test_tres_fallas_seguidas_dejan_el_aviso_solo_en_la_campana(self):
         """El correo se rinde, pero el plan B (la campana) sigue ahí."""
         aviso = self.aviso()
-        with self.smtp_caido(), self.assertLogs('notificaciones.services', level='ERROR'):
+        with self.smtp_caido(), self.assertLogs('notificaciones.services.avisos', level='ERROR'):
             for _ in range(MAX_INTENTOS_CORREO + 1):
                 NotificacionService.reintentar_correos()
         aviso.refresh_from_db()
