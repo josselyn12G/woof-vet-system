@@ -37,7 +37,7 @@ from citas.models import Cita, EstadoCita
 from cuentas.services.correo import FALLAS_DEL_CORREO, crear_correo
 from historial.models import VacunaAplicada
 
-from .models import Notificacion, TipoNotificacion
+from ..models import Notificacion, TipoNotificacion
 
 VENTANA_RECORDATORIO = (timedelta(hours=23), timedelta(hours=25))
 

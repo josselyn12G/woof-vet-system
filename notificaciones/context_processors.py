@@ -1,5 +1,5 @@
 """Datos que necesitan todas las páginas del panel: cuántos avisos sin leer tiene la persona (la campana)."""
-from .campana import CampanaService
+from .services import CampanaService
 
 
 def notificaciones(request):
