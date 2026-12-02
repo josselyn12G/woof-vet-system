@@ -265,8 +265,10 @@ woof-vet-system/
 │   ├── forms/           la consulta, los formsets de la receta y las vacunas, y una vacuna del catálogo
 │   └── services/        HistorialService (historia y guardar la consulta), CarnetService, TratamientoService, el PDF y el catálogo de vacunas
 ├── notificaciones/      los avisos (campana y correo): escucha los eventos de citas y avisa de vacunas; ninguna app depende de ella
-│   ├── services.py      NotificacionService: guardar, enviar con reintento limitado y recordatorios
-│   ├── campana.py       CampanaService: los avisos sin leer, agrupados por fecha, y marcarlos leídos
+│   ├── models/          notificacion (el aviso y de qué avisa)
+│   ├── views/           avisos (la página de avisos y el panel de la campana)
+│   ├── services/        avisos (NotificacionService: guardar, enviar con reintento limitado y recordatorios) y
+│   │                    campana (CampanaService: los avisos sin leer, agrupados por fecha, y marcarlos leídos)
 │   ├── receptores.py    los oyentes de los eventos de citas
 │   └── management/      comando enviar_recordatorios (Cron Job cada hora)
 ├── compartido/          caché de los catálogos y los gráficos de los paneles (no es una app de Django)
@@ -292,7 +294,7 @@ woof-vet-system/
 | `Guia_Git_y_CI_CD.docx` · [GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) | Ramas, commits y el trabajo diario paso a paso |
 | `Guia_GitHub_Projects.docx` | Issues, tablero del equipo y cómo se conectan con ramas y PRs |
 | `Arquitectura_del_Proyecto.docx` | Qué es cada archivo y cómo crear un módulo nuevo |
-| Capas de cada app | `views` recibe la petición y dibuja la plantilla; `forms` valida lo que llega; `services` hace las consultas y aplica las reglas; `models` define las tablas (en cuentas, citas, mascotas e historial, cada una es una carpeta separada por tema) |
+| Capas de cada app | `views` recibe la petición y dibuja la plantilla; `forms` valida lo que llega; `services` hace las consultas y aplica las reglas; `models` define las tablas (en cuentas, citas, mascotas, historial y notificaciones, cada una es una carpeta separada por tema) |
 | `Crear_un_Modulo_Mascotas.docx` | Tutorial: módulo de mascotas completo (modelo, vistas, URLs, plantillas y pruebas) |
 | `Entorno_Virtual_Python.docx` | Qué es el `.venv`, para qué sirve y cómo usarlo |
 | `Pruebas_y_CI_CD.docx` · [CI_CD.md](docs/CI_CD.md) | Cómo escribir pruebas y cómo las valida GitHub Actions |
