@@ -1,3 +1,11 @@
+"""
+Mixins de las vistas de cuentas que usan también las demás apps.
+
+- Acceso por rol: RolRequeridoMixin y sus variantes para cliente, veterinario, administrador y
+  superadministrador.
+- Comportamiento compartido del panel: el buscador, la cuenta gestionable y el perfil del veterinario en el
+  mismo formulario de la cuenta.
+"""
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 
@@ -5,10 +13,6 @@ from .forms.perfil import PerfilVeterinarioForm
 from .models import ROLES_DE_GESTION, Roles
 from .services.perfiles import PerfilVeterinarioService
 from .services.usuarios import PoliticaDeCuentas, UsuarioService
-
-# ---------------------------------------------------------------------------
-# Acceso por rol
-# ---------------------------------------------------------------------------
 
 
 class RolRequeridoMixin(LoginRequiredMixin):
@@ -22,10 +26,12 @@ class RolRequeridoMixin(LoginRequiredMixin):
 
 
 class ClienteRequeridoMixin(RolRequeridoMixin):
+    """Pantallas del cliente."""
     roles_permitidos = (Roles.CLIENTE,)
 
 
 class VeterinarioRequeridoMixin(RolRequeridoMixin):
+    """Pantallas del veterinario."""
     roles_permitidos = (Roles.VETERINARIO,)
 
 
@@ -39,13 +45,11 @@ class SuperadminRequeridoMixin(RolRequeridoMixin):
     roles_permitidos = (Roles.SUPERADMIN,)
 
 
-# ---------------------------------------------------------------------------
-# Comportamiento que comparten varias vistas del panel
-# ---------------------------------------------------------------------------
 class BusquedaMixin:
     """El texto del buscador (?q=), sin espacios de más."""
 
     def buscar(self):
+        """El texto que se escribió en el buscador."""
         return self.request.GET.get('q', '').strip()
 
 
@@ -71,9 +75,13 @@ class PerfilVeterinarioEnFormularioMixin:
     """
     Si la cuenta que se edita es de un veterinario, la misma página trae su perfil (especialidad y
     verificación) y los dos formularios se guardan juntos. Se usa con un UpdateView de la cuenta.
+
+    El formulario del perfil se crea antes de validar la cuenta: si en este envío se le cambia el rol, se
+    decide con el que tenía.
     """
 
     def crear_perfil_form(self):
+        """El formulario del perfil si la cuenta es de un veterinario; si no, None."""
         if not self.object.es_veterinario:
             return None
         datos = self.request.POST if self.request.method == 'POST' else None
@@ -81,7 +89,6 @@ class PerfilVeterinarioEnFormularioMixin:
 
     def post(self, request, *args, **kwargs):
         self.object = self.get_object()
-        # Antes de validar la cuenta: si en este envío se le cambia el rol, se decide con el que tenía
         self.perfil_form = self.crear_perfil_form()
         form = self.get_form()
         perfil_valido = self.perfil_form is None or self.perfil_form.is_valid()

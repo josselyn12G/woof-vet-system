@@ -20,12 +20,16 @@ from .services.catalogo import CLAVE_AGENDABLES
 @receiver([post_save, post_delete], sender=PerfilVeterinario)
 @receiver(m2m_changed, sender=Servicio.veterinarios.through)
 def olvidar_servicios_agendables(**kwargs):
+    """Borra la lista cuando cambia un servicio, quién lo atiende o la verificación de un veterinario."""
     olvidar(CLAVE_AGENDABLES)
 
 
 @receiver(post_save, sender=get_user_model())
 def olvidar_servicios_si_cambia_una_cuenta(update_fields=None, **kwargs):
-    # Iniciar sesión guarda solo last_login: eso no cambia quién atiende, así que no hace falta borrar nada
+    """
+    Borra la lista cuando cambia una cuenta. Iniciar sesión guarda solo last_login: eso no cambia quién
+    atiende, así que en ese caso no se borra nada.
+    """
     if update_fields is not None and set(update_fields) == {'last_login'}:
         return
     olvidar(CLAVE_AGENDABLES)

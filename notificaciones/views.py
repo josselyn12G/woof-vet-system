@@ -1,4 +1,4 @@
-"""La campana del panel: los avisos de las citas de quien tiene la sesión (F8)."""
+"""La campana del panel: los avisos de las citas de quien tiene la sesión."""
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import TemplateView
 
@@ -6,15 +6,18 @@ from .campana import CampanaService
 
 
 class NotificacionesView(LoginRequiredMixin, TemplateView):
-    """Sus últimos avisos, los nuevos resaltados. Al abrir la página quedan como leídos."""
+    """
+    Sus últimos avisos, los nuevos resaltados. Al abrir la página quedan como leídos: primero se leen (con su
+    marca de nuevos) y después se marcan, así la página los muestra como estaban. La campana de esta misma
+    página ya sale sin número.
+    """
     template_name = 'notificaciones/lista.html'
 
     def get_context_data(self, **kwargs):
         contexto = super().get_context_data(**kwargs)
-        # Primero se leen (con su marca de nuevos) y después se marcan: la página los muestra como estaban
         contexto['notificaciones'] = CampanaService.de(self.request.user)
         CampanaService.marcar_leidas(self.request.user)
-        contexto['notificaciones_sin_leer'] = 0   # la campana de esta misma página ya sale sin número
+        contexto['notificaciones_sin_leer'] = 0
         return contexto
 
 

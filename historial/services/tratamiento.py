@@ -1,6 +1,9 @@
 """
 El tratamiento de cada receta: qué tipo de medicamento es, el check por día del cliente y Mis recetas.
-Salió de HistorialService (principio de responsabilidad única).
+
+- TIPOS_DE_MEDICAMENTO: qué imagen lleva cada receta. Se deduce de la dosis y del nombre: palabras clave →
+  (tipo, texto, ícono). Si ninguna coincide, es TABLETA.
+- DIA_HECHO, DIA_HOY y los demás: el estado de cada día del tratamiento como (clave para el CSS, texto).
 """
 from datetime import timedelta
 
@@ -10,7 +13,6 @@ from django.utils import timezone
 
 from historial.models import Prescripcion, TomaDia
 
-# Qué imagen lleva cada receta: se deduce de la dosis y del nombre (palabras clave → tipo, texto e ícono)
 TIPOS_DE_MEDICAMENTO = [
     (('gota',), ('gotas', 'Gotas', 'bi-eyedropper')),
     (('jarabe', 'ml', 'suspensi'), ('jarabe', 'Jarabe', 'bi-cup-straw')),
@@ -19,7 +21,6 @@ TIPOS_DE_MEDICAMENTO = [
 ]
 TABLETA = ('tableta', 'Tableta', 'bi-capsule-pill')
 
-# Estado de cada día del tratamiento: (clave para el CSS, texto)
 DIA_HECHO = ('hecho', 'Hecho')
 DIA_HOY = ('hoy', 'Hoy')
 DIA_SIN_MARCAR = ('sin_marcar', 'Sin marcar')
@@ -76,7 +77,8 @@ class TratamientoService:
     def marcar_dia(receta, dia, hoy=None):
         """
         Marca o desmarca un día del tratamiento (el check del dueño). Devuelve True si quedó marcado.
-        Solo días del tratamiento y que ya llegaron: no se puede marcar por adelantado.
+        Solo días del tratamiento y que ya llegaron: no se puede marcar por adelantado. Si llegan dos clics a la
+        vez, la base deja uno solo y el día queda marcado.
         """
         hoy = hoy or timezone.localdate()
         inicio = timezone.localtime(receta.fecha_inicio).date()
@@ -92,7 +94,7 @@ class TratamientoService:
             with transaction.atomic():
                 TomaDia.objects.create(prescripcion=receta, dia=dia)
         except IntegrityError:
-            pass   # dos clics a la vez: la base deja uno solo y el día queda marcado
+            pass
         return True
 
     @staticmethod
@@ -123,7 +125,8 @@ class TratamientoService:
         """
         Las líneas de receta de las mascotas del cliente, agrupadas por mascota
         [(mascota, [receta, ...]), ...], de la más nueva a la más vieja. Cada receta trae cuándo termina
-        (inicio + días), si sigue en curso, su seguimiento y la siguiente toma.
+        (inicio + días), si sigue en curso, su seguimiento y la siguiente toma; termina y en_curso son
+        propiedades de Prescripcion.
         Con mascota, solo las de esa mascota; con consulta (id), solo las de esa consulta.
         """
         ahora = ahora or timezone.now()
@@ -140,7 +143,6 @@ class TratamientoService:
 
         por_mascota = {}
         for receta in recetas:
-            # termina y en_curso son propiedades de Prescripcion (cuándo acaba y si sigue)
             receta.por_empezar = ahora < receta.fecha_inicio
             receta.seguimiento = TratamientoService.seguimiento(receta, timezone.localtime(ahora).date())
             receta.siguiente_toma = TratamientoService.siguiente_toma(receta, ahora)
@@ -161,14 +163,15 @@ class TratamientoService:
     def siguiente_toma(receta, ahora=None):
         """
         Cuándo toca la próxima dosis: el inicio más tantas veces la frecuencia como haga falta para pasar de ahora.
-        None si el tratamiento ya terminó (o si la siguiente caería después del último día).
+        None si el tratamiento ya terminó (o si la siguiente caería después del último día). Las tomas que ya
+        pasaron se cuentan con una división hacia arriba.
         """
         ahora = ahora or timezone.now()
         if ahora <= receta.fecha_inicio:
             return receta.fecha_inicio
         termina = receta.fecha_inicio + timedelta(days=receta.duracion_dias)
         paso = timedelta(hours=receta.frecuencia_horas)
-        tomas_pasadas = -(-(ahora - receta.fecha_inicio) // paso)   # división hacia arriba
+        tomas_pasadas = -(-(ahora - receta.fecha_inicio) // paso)
         toma = receta.fecha_inicio + tomas_pasadas * paso
         return toma if toma < termina else None
 
@@ -207,7 +210,8 @@ class TratamientoService:
         """
         Mis recetas: las recetas agrupadas por la consulta en que se recetaron (un tratamiento por consulta),
         de la consulta más nueva a la más vieja. Además, el resumen de hoy: los tratamientos en curso,
-        el avance de todos ellos juntos y cada medicamento que toca hoy (dado o pendiente).
+        el avance de todos ellos juntos y cada medicamento que toca hoy (dado o pendiente). El cumplimiento
+        cuenta todos los tratamientos (también los terminados): días marcados sobre días recetados.
         """
         ahora = ahora or timezone.now()
         por_consulta = {}
@@ -221,7 +225,6 @@ class TratamientoService:
         en_curso = [t for t in tratamientos if t['estado'] == 'en_curso']
         total = sum(t['total_dias'] for t in en_curso)
         hechos = sum(t['hechos'] for t in en_curso)
-        # Cumplimiento de todos los tratamientos (también los terminados): días marcados sobre días recetados
         total_todos = sum(t['total_dias'] for t in tratamientos)
         hechos_todos = sum(t['hechos'] for t in tratamientos)
         return {

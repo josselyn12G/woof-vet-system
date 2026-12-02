@@ -1,4 +1,8 @@
-"""Etiquetas y estilo que comparten los formularios de cuentas (y los del panel de otras apps)."""
+"""
+Etiquetas y estilo que comparten los formularios de cuentas (y los del panel de otras apps).
+
+CEDULA solo cambia cómo se ve el campo: teclado numérico en el celular y como máximo 10 caracteres.
+"""
 from django import forms
 
 
@@ -14,7 +18,6 @@ ETIQUETAS = {
     'rol': 'Rol',
     'is_active': 'Cuenta activa',
 }
-# Solo cambian cómo se ve el campo: teclado numérico en el celular y como máximo 10 caracteres
 CEDULA = forms.TextInput(attrs={'inputmode': 'numeric', 'maxlength': 10, 'placeholder': '10 números'})
 
 

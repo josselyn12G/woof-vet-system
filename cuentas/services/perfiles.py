@@ -1,14 +1,19 @@
-"""El perfil del veterinario: dónde se busca y qué cuenta como veterinario verificado."""
+"""
+El perfil del veterinario: dónde se busca y qué cuenta como veterinario verificado.
+
+VERIFICADO es el filtro para consultas de usuarios que deja solo a los veterinarios que el administrador ya
+verificó.
+"""
 from django.contrib.auth import get_user_model
 from django.db.models import Avg, Count, F, Q
 
 from cuentas.models import PerfilVeterinario, Roles
 
-# Filtro para consultas de usuarios: solo los veterinarios que el administrador ya verificó
 VERIFICADO = Q(perfil_veterinario__verificado=True)
 
 
 class PerfilVeterinarioService:
+    """Consultas sobre el perfil profesional de los veterinarios."""
 
     @staticmethod
     def de(veterinario):
@@ -17,6 +22,7 @@ class PerfilVeterinarioService:
 
     @staticmethod
     def esta_verificado(veterinario):
+        """True si el administrador ya verificó al veterinario."""
         return PerfilVeterinario.objects.filter(usuario=veterinario, verificado=True).exists()
 
     @staticmethod

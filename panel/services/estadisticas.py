@@ -39,46 +39,57 @@ def por_rol():
 
 
 class PanelClienteService:
+    """La portada del cliente."""
+
     @staticmethod
     def resumen(cliente):
-        # Solo las mascotas de quien inició sesión; sin los bytes de la foto, pero sabiendo si tiene una
+        """
+        - Solo las mascotas de quien inició sesión, sin los bytes de la foto pero sabiendo si tiene una.
+        - Qué tan completa está cada ficha: foto, raza, sexo, fecha de nacimiento y peso.
+        - La semana actual (lunes a domingo) con hoy marcado, y las próximas 4 citas para la línea de tiempo.
+        - Las especies de sus mascotas, sin repetir y en el orden del catálogo (pestañas para filtrar).
+        - Para los accesos rápidos: la cita más cercana y cuántos servicios se pueden agendar.
+        """
         mascotas = list(Mascota.objects.del_dueno(cliente).con_foto())
-        # Qué tan completa está cada ficha: foto, raza, sexo, fecha de nacimiento y peso (datos reales)
         for mascota in mascotas:
             datos = [mascota.tiene_foto, mascota.raza, mascota.sexo, mascota.fecha_nacimiento, mascota.peso_kg]
             mascota.completa = round(sum(1 for dato in datos if dato) * 100 / len(datos))
 
-        # La semana actual (lunes a domingo) con hoy marcado, y las próximas 4 citas para la línea de tiempo
         hoy = timezone.localdate()
         lunes = hoy - timedelta(days=hoy.weekday())
         proximas = CitaService.proximas_del_cliente(cliente)
         return {
             'mascotas': mascotas,
-            # Las especies de sus mascotas, sin repetir y en el orden del catálogo (pestañas para filtrar)
             'especies': sorted({m.especie for m in mascotas}, key=lambda especie: (especie.orden, especie.nombre)),
             'hoy': hoy,
             'semana': [lunes + timedelta(days=i) for i in range(7)],
             'proximas_citas': proximas,
-            # Para los accesos rápidos: la cita más cercana y cuántos servicios se pueden agendar
             'proxima_cita': proximas[0] if proximas else None,
             'servicios_disponibles': ServicioService.agendables().count(),
         }
 
 
 class PanelVeterinarioService:
+    """La portada del veterinario."""
+
     @staticmethod
     def resumen(veterinario, dias, lunes):
-        """Las cifras del período (los últimos N días) y la semana del lunes dado: horario y citas por día."""
+        """
+        Las cifras del período (los últimos N días) y la semana del lunes dado: horario y citas por día.
+
+        - Las cifras de los últimos N días (hasta hoy) y del período anterior las calcula el servicio de citas.
+        - Las variaciones comparan con el período anterior; sin datos anteriores no se inventa un porcentaje.
+        - Mi semana: los 7 días en columnas, con el horario de fondo y las citas reservadas encima.
+        - El panel principal cabe en una pantalla: la agenda de hoy y las citas por servicio.
+        """
         ahora = timezone.localtime()
         hoy = ahora.date()
 
-        # Las cifras de los últimos N días (hasta hoy) y del período anterior las calcula el servicio de citas
         cifras = EstadisticasService.del_veterinario(veterinario, hoy - timedelta(days=dias - 1), hoy)
 
         return {
             'saludo': saludo(ahora.hour),
             'estadisticas': cifras['actual'],
-            # Cambio frente al período anterior (sin datos anteriores no se inventa un porcentaje)
             'variaciones': {
                 nombre: variacion(cifras['actual'][nombre], cifras['anterior'][nombre])
                 for nombre in ('citas', 'atendidas', 'no_asistio')
@@ -87,9 +98,7 @@ class PanelVeterinarioService:
             'citas_hoy': Cita.objects.filter(veterinario=veterinario, inicio__date=hoy)
             .exclude(estado=EstadoCita.CANCELADA).count(),
             'grafico': grafico_de_linea(cifras['fechas'], cifras['citas_por_dia']),
-            # Mi semana: los 7 días en columnas, con el horario de fondo y las citas reservadas encima
             'semana': HorarioService.semana_del_veterinario(veterinario, lunes),
-            # Panel principal en una pantalla: la agenda de hoy y las citas por servicio
             'agenda_hoy': PanelVeterinarioService.agenda_de(veterinario, hoy),
             'por_servicio': PanelVeterinarioService.por_servicio(veterinario, hoy - timedelta(days=dias - 1), hoy),
             'por_registrar': Cita.objects.filter(veterinario=veterinario, estado=EstadoCita.ATENDIDA, consulta__isnull=True).count(),
@@ -130,12 +139,19 @@ def pasos_para_abrir_la_agenda():
 
 
 class PanelAdministradorService:
+    """La portada del administrador."""
+
     @staticmethod
     def resumen(dias):
+        """
+        Las cifras de la clínica en el período y su comparación con el período anterior del mismo largo.
+
+        Los gráficos son las cuentas nuevas por día del período (línea), las cuentas por rol y las citas de los
+        últimos 30 días (donas) y las mascotas por especie (columnas).
+        """
         usuarios = get_user_model().objects
         hoy = timezone.localdate()
 
-        # Período actual y el anterior, del mismo largo, para comparar
         desde = hoy - timedelta(days=dias - 1)
         desde_anterior = desde - timedelta(days=dias)
 
@@ -157,7 +173,6 @@ class PanelAdministradorService:
             {'etiqueta': 'Veterinarios', 'icono': 'bi-heart-pulse', 'valor': veterinarios, 'variacion': None},
         ]
 
-        # Gráfico: cuentas nuevas por día del período (datos reales)
         fechas = [desde + timedelta(days=i) for i in range(dias)]
         por_dia = {fecha: 0 for fecha in fechas}
         for unido in usuarios.filter(date_joined__date__gte=desde).values_list('date_joined', flat=True):
@@ -177,7 +192,6 @@ class PanelAdministradorService:
             'total_mascotas': Mascota.objects.count(),
             'total_veterinarios': veterinarios,
             'citas': citas,
-            # Gráficos: cuentas por rol y citas de los últimos 30 días (donas), mascotas por especie (columnas)
             'dona_roles': dona([(rol['nombre'], rol['valor']) for rol in reparto if rol['valor']]),
             'dona_citas': dona([('Atendidas', citas['atendidas']), ('Próximos 7 días', citas['semana']),
                                 ('No asistió', citas['no_asistio']), ('Canceladas', citas['canceladas'])]),
@@ -188,9 +202,14 @@ class PanelAdministradorService:
 
 
 class PanelSuperadminService:
+    """La portada del superadministrador."""
+
     @staticmethod
     def resumen():
-        """El personal de la clínica: cuántos hay de cada rol, a quién le falta algo y las cuentas recientes."""
+        """
+        El personal de la clínica: cuántos hay de cada rol, a quién le falta algo y las cuentas recientes.
+        «A quién le falta algo» son los veterinarios activos que todavía no pueden recibir citas.
+        """
         usuarios = get_user_model().objects
         hoy = timezone.localdate()
         lunes = hoy - timedelta(days=hoy.weekday())
@@ -207,7 +226,6 @@ class PanelSuperadminService:
             {'etiqueta': 'Cuentas desactivadas', 'icono': 'bi-person-dash', 'valor': cuentas['desactivadas']},
         ]
 
-        # Veterinarios activos a los que les falta algo para recibir citas
         veterinarios = (
             usuarios.filter(rol=Roles.VETERINARIO, is_active=True)
             .annotate(

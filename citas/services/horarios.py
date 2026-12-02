@@ -1,3 +1,10 @@
+"""
+Mi horario del veterinario y los horarios de la clínica: bloques, cambios permitidos, copiar la semana y la
+grilla semanal.
+
+La grilla de la semana va de 07:00 a 19:00 (HORA_INICIO_GRILLA y HORA_FIN_GRILLA), o más si algún bloque
+empieza antes o termina después.
+"""
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
@@ -9,12 +16,12 @@ from citas.services.consultas import con_foto_de_la_mascota
 from citas.services.formato import minutos, texto_duracion
 from cuentas.models import Roles
 
-# La grilla de la semana va de 07:00 a 19:00, o más si algún bloque empieza antes o termina después
 HORA_INICIO_GRILLA = 7
 HORA_FIN_GRILLA = 19
 
 
 def lunes_de(fecha):
+    """El lunes de la semana de esa fecha."""
     return fecha - timedelta(days=fecha.weekday())
 
 
@@ -43,7 +50,7 @@ def rango_de_horas(tramos):
 
 
 class HorarioService:
-    """Mi horario (HU-26, RF-07 a RF-10) y los horarios de toda la clínica para el administrador."""
+    """Mi horario y los horarios de toda la clínica para el administrador."""
 
     @staticmethod
     def del_veterinario(veterinario):
@@ -57,7 +64,7 @@ class HorarioService:
     @staticmethod
     def citas_dentro(bloque):
         """Las citas confirmadas del veterinario que caen dentro del bloque: ese día, desde su hora de
-        inicio y hasta su hora de fin. Las atendidas, no asistió y canceladas no cuentan (RF-09)."""
+        inicio y hasta su hora de fin. Las atendidas, no asistió y canceladas no cuentan."""
         return Cita.objects.filter(
             veterinario_id=bloque.veterinario_id, estado=EstadoCita.CONFIRMADA, inicio__date=bloque.fecha,
             inicio__time__gte=bloque.hora_inicio, fin__time__lte=bloque.hora_fin,
@@ -74,7 +81,7 @@ class HorarioService:
     @staticmethod
     def validar_cambio(bloque, fecha, hora_inicio, hora_fin):
         """Al editar (recortar o mover) un bloque guardado: si alguna de sus citas confirmadas queda fuera
-        del nuevo día u horario, no se permite el cambio (RF-09). Ampliar el bloque sí se puede."""
+        del nuevo día u horario, no se permite el cambio. Ampliar el bloque sí se puede."""
         fuera = 0
         for cita in HorarioService.citas_dentro(bloque):
             inicio, fin = timezone.localtime(cita.inicio), timezone.localtime(cita.fin)
@@ -94,7 +101,7 @@ class HorarioService:
     @staticmethod
     def quitar_bloque(bloque):
         """Borra el bloque y devuelve su fecha (para volver a esa semana). Si tiene citas confirmadas no se
-        borra: quedarían fuera del horario (RF-09)."""
+        borra: quedarían fuera del horario."""
         cantidad = HorarioService.citas_dentro(bloque).count()
         if cantidad:
             raise ValidationError(HorarioService.aviso_citas_dentro(cantidad))
@@ -113,6 +120,10 @@ class HorarioService:
         La semana como columnas de días para la grilla: cada bloque trae su posición (arriba y alto, en %)
         dentro del rango de horas, su duración y cuántas citas activas tiene. Cada día trae también
         sus citas activas, ubicadas igual, con la mascota, su dueño y el servicio (para el detalle).
+
+        - Las citas de un bloque son las de ese día entre su hora de inicio y de fin.
+        - Si una cita empieza en los primeros 45 minutos del bloque, tapa su etiqueta: en Mi semana no se dibuja.
+        - Solo se puede copiar a una semana que todavía no pasó.
         """
         hoy = timezone.localdate()
         domingo = lunes + timedelta(days=6)
@@ -145,13 +156,11 @@ class HorarioService:
             bloque.alto = round(posicion(bloque.hora_fin) - posicion(bloque.hora_inicio), 3)
             bloque.minutos = minutos(bloque)
             bloque.duracion = texto_duracion(bloque.minutos)
-            # Citas que caen dentro del bloque: ese día y entre su hora de inicio y de fin
             bloque.citas = sum(
                 1 for cita in citas
                 if cita.desde.date() == bloque.fecha and cita.desde.time() >= bloque.hora_inicio
                 and cita.hasta.time() <= bloque.hora_fin
             )
-            # Si una cita empieza en los primeros 45 min del bloque, tapa su etiqueta: en Mi semana no se dibuja
             inicio_bloque = bloque.hora_inicio.hour * 60 + bloque.hora_inicio.minute
             bloque.etiqueta_tapada = any(
                 cita.desde.date() == bloque.fecha
@@ -184,7 +193,7 @@ class HorarioService:
             'semana_anterior': lunes - timedelta(days=7),
             'semana_siguiente': lunes + timedelta(days=7),
             'es_semana_actual': lunes == lunes_de(hoy),
-            'se_puede_copiar': domingo >= hoy,  # no tiene sentido copiar a una semana que ya pasó
+            'se_puede_copiar': domingo >= hoy,
         }
 
     @staticmethod

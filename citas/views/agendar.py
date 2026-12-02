@@ -24,7 +24,7 @@ from ..services.horarios import leer_fecha
 
 class AgendarCitaView(ClienteRequeridoMixin, FormView):
     """
-    Formulario para agendar (HU-27). La vista no decide si el turno está libre:
+    Formulario para agendar. La vista no decide si el turno está libre:
     se lo pide a AgendaService, que valida y guarda dentro de una transacción.
     """
     form_class = AgendarCitaForm
@@ -36,10 +36,19 @@ class AgendarCitaView(ClienteRequeridoMixin, FormView):
         return kwargs
 
     def get_initial(self):
-        # Desde la ficha de una mascota se llega con ?mascota=<id> y queda elegida
+        """Desde la ficha de una mascota se llega con ?mascota=<id> y queda elegida."""
         return {'mascota': self.request.GET.get('mascota')}
 
     def form_valid(self, form):
+        """
+        Agenda la cita con AgendaService. Si el Core la rechaza (turno ocupado, servicio inactivo...), el
+        mensaje sale arriba del formulario.
+
+        La cita agendada se anuncia solo si se guardó; notificaciones avisa al cliente y al veterinario. La
+        confirmación se muestra como pop-up: con fetch (desde el pop-up de Mis citas) van los datos en JSON; sin
+        JavaScript, va como mensaje con extra_tags="agendada", que Mis citas abre en el pop-up de confirmación
+        (los demás mensajes se muestran como avisos).
+        """
         datos = form.cleaned_data
         try:
             cita = AgendaService.agendar(
@@ -47,19 +56,14 @@ class AgendarCitaView(ClienteRequeridoMixin, FormView):
                 inicio=datos['inicio'], motivo=datos['motivo'],
             )
         except ValidationError as error:
-            # El mensaje del Core (turno ocupado, servicio inactivo...) se muestra arriba del formulario
             form.add_error(None, error)
             return self.form_invalid(form)
 
-        # Se anuncia la cita agendada (RF-23): notificaciones avisa al cliente y al veterinario, solo si se guardó
         anunciar_al_confirmar(cita_agendada, cita)
 
-        # La confirmación se muestra como pop-up: con fetch (desde el pop-up de Mis citas) van los datos en JSON;
-        # sin JavaScript, como mensaje que Mis citas abre en un pop-up al cargar
         confirmacion = datos_de_confirmacion(cita)
         if es_fetch(self.request):
             return JsonResponse(confirmacion)
-        # extra_tags="agendada": Mis citas muestra este mensaje en el pop-up de confirmación (los demás, como avisos)
         messages.success(
             self.request, f"{confirmacion['titulo']} {confirmacion['detalle']}, {confirmacion['cuando']}.",
             extra_tags='agendada',
@@ -67,7 +71,7 @@ class AgendarCitaView(ClienteRequeridoMixin, FormView):
         return redirect('citas:mis_citas')
 
     def form_invalid(self, form):
-        # Desde el pop-up, con errores se devuelve solo la reserva (el parcial) para reemplazarla ahí mismo
+        """Desde el pop-up, con errores se devuelve solo la reserva (el parcial) para reemplazarla ahí mismo."""
         if es_fetch(self.request):
             return render(self.request, 'citas/_reserva.html', {'form': form})
         return super().form_invalid(form)
@@ -134,34 +138,37 @@ class MisCitasView(ClienteRequeridoMixin, TemplateView):
     """
     Las citas de las mascotas del cliente en tres pestañas (?vista=proximas|pasadas|canceladas),
     agrupadas por día; al costado, su próxima cita, la última y sus mascotas.
+
+    - Una pestaña inventada en la URL vuelve a Próximas.
+    - ?mascota=<id> filtra por una de sus mascotas. Un id ajeno o inventado se ignora: solo se buscan sus
+      propias mascotas, así nunca se muestra nada de otro cliente.
+    - La página trae la reserva del pop-up «Agendar cita» (el mismo formulario de AgendarCitaView); ?agendar
+      abre el pop-up al cargar (desde el inicio).
+    - promedio_dado es la calificación promedio que el cliente ha dado.
+    - Las estrellas del pop-up de calificar van de 5 a 1 porque el CSS las pinta de izquierda a derecha.
     """
     template_name = 'citas/mis_citas.html'
 
     def get_context_data(self, **kwargs):
         contexto = super().get_context_data(**kwargs)
         vista = self.request.GET.get('vista', 'proximas')
-        if vista not in VISTAS_CITAS:   # una pestaña inventada en la URL vuelve a Próximas
+        if vista not in VISTAS_CITAS:
             vista = 'proximas'
 
-        # ?mascota=<id> filtra por una de sus mascotas (RF-15). Un id ajeno o inventado se ignora:
-        # solo se buscan sus propias mascotas, así nunca se muestra nada de otro cliente
         mascotas = MascotaService.del_dueno(self.request.user).order_by('nombre')
         pedida = self.request.GET.get('mascota', '')
         elegida = mascotas.filter(pk=pedida).first() if pedida.isdigit() else None
 
         contexto.update(CitaService.del_cliente(self.request.user, vista, mascota=elegida))
         contexto.update({
-            # La reserva del pop-up "Agendar cita" (el mismo formulario de AgendarCitaView)
             'form': AgendarCitaForm(cliente=self.request.user),
-            'abrir_agendar': 'agendar' in self.request.GET,   # ?agendar abre el pop-up al cargar (desde el inicio)
+            'abrir_agendar': 'agendar' in self.request.GET,
             'vista': vista,
             'mascotas': mascotas,
             'mascota_elegida': elegida,
             'hoy': timezone.localdate(),
             'ahora': timezone.now(),
-            # El indicador "Calificación promedio" del wireframe 2: lo que el cliente ha dado
             'promedio_dado': CalificacionService.promedio_dado_por(self.request.user),
-            # Las estrellas del pop-up de calificar, de 5 a 1 (el CSS las pinta de izquierda a derecha)
             'estrellas': sorted(TEXTO_ESTRELLAS.items(), reverse=True),
         })
         return contexto

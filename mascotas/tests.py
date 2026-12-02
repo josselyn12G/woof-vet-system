@@ -105,8 +105,8 @@ class MascotaModelTests(TestCase):
         self.assertEqual(str(crear_mascota(self.ana)), 'Firulais')
 
     def test_las_mascotas_quedan_en_el_usuario(self):
+        """related_name='mascotas' permite usuario.mascotas.all()."""
         crear_mascota(self.ana)
-        # related_name='mascotas' permite usuario.mascotas.all()
         self.assertEqual(self.ana.mascotas.count(), 1)
 
     def test_edad_sin_fecha_es_none(self):
@@ -129,7 +129,7 @@ class MascotaModelTests(TestCase):
         self.assertIn('fecha_nacimiento', error.exception.message_dict)
 
     def test_la_base_rechaza_peso_cero(self):
-        # create() no ejecuta los validadores de Django: solo la CheckConstraint lo detiene.
+        """create() no ejecuta los validadores de Django: solo la CheckConstraint lo detiene."""
         with self.assertRaises(IntegrityError):
             crear_mascota(self.ana, peso_kg=Decimal('0'))
 
@@ -196,12 +196,12 @@ class MascotaFormTests(TestCase):
         self.assertIn('Pug', [nombre for _, nombre in grupos['Perro']])
 
     def test_no_se_repite_el_nombre_entre_mis_mascotas(self):
+        """Otro cliente sí puede usar el mismo nombre."""
         ana = crear_usuario()
         crear_mascota(ana, nombre='Michi')
         form = MascotaForm(data=datos_validos(nombre='michi'), dueno=ana)
         self.assertFalse(form.is_valid())
         self.assertIn('Ya tienes una mascota llamada michi.', form.errors['nombre'])
-        # Otro cliente sí puede usar el mismo nombre
         self.assertTrue(MascotaForm(data=datos_validos(), dueno=crear_usuario('luis')).is_valid())
 
     def test_editar_puede_conservar_su_propio_nombre(self):
@@ -236,7 +236,7 @@ class MascotaFormTests(TestCase):
 
 
 class AccesoSinSesionTests(TestCase):
-    """HU-05: todas las URLs del CRUD redirigen al login si no hay sesión."""
+    """Todas las URLs del CRUD redirigen al login si no hay sesión."""
 
     def test_todas_las_urls_piden_iniciar_sesion(self):
         mascota = crear_mascota(crear_usuario())
@@ -261,15 +261,18 @@ class AccesoSinSesionTests(TestCase):
 
 
 class MascotaViewTests(TestCase):
+    """
+    El CRUD de Mis mascotas. Las pruebas van en este orden: ver mis mascotas, registrar una mascota, ver el
+    detalle, editar, eliminar, el carnet de vacunación y el enlace del menú.
+    """
     def setUp(self):
+        """force_login inicia sesión directo, sin pasar por el código de doble factor."""
         self.ana = crear_usuario('ana')
         self.luis = crear_usuario('luis')
         self.firulais = crear_mascota(self.ana, nombre='Firulais')
         self.mascota_de_luis = crear_mascota(self.luis, nombre='Rocky')
-        # force_login inicia sesión directo, sin pasar por el código de doble factor
         self.client.force_login(self.ana)
 
-    # ----- HU-07: ver mis mascotas -----
     def test_lista_muestra_solo_mis_mascotas(self):
         respuesta = self.client.get(reverse('mascotas:lista'))
         self.assertEqual(respuesta.status_code, 200)
@@ -290,9 +293,8 @@ class MascotaViewTests(TestCase):
         self.assertContains(respuesta, 'Aún no tienes mascotas registradas')
         self.assertContains(respuesta, reverse('mascotas:crear'))
 
-    # ----- HU-06: registrar una mascota -----
     def test_crear_asigna_el_dueno_y_redirige_al_detalle(self):
-        # Aunque alguien envíe "dueno" a mano, el formulario lo ignora: se usa request.user
+        """Aunque alguien envíe "dueno" a mano, el formulario lo ignora: se usa request.user."""
         respuesta = self.client.post(reverse('mascotas:crear'), datos_validos(dueno=self.luis.pk), follow=True)
         michi = Mascota.objects.get(nombre='Michi')
         self.assertEqual(michi.dueno, self.ana)
@@ -311,7 +313,6 @@ class MascotaViewTests(TestCase):
         self.assertFalse(Mascota.objects.filter(especie__codigo='gato').exists())
         self.assertContains(respuesta, 'is-invalid')
 
-    # ----- HU-08: ver el detalle -----
     def test_detalle_muestra_los_datos_y_la_edad(self):
         hoy = timezone.localdate()
         self.firulais.fecha_nacimiento = date(hoy.year - 3, hoy.month, 1)
@@ -328,7 +329,6 @@ class MascotaViewTests(TestCase):
         respuesta = self.client.get(reverse('mascotas:detalle', args=[999]))
         self.assertEqual(respuesta.status_code, 404)
 
-    # ----- HU-09: editar -----
     def test_editar_muestra_los_datos_actuales(self):
         respuesta = self.client.get(reverse('mascotas:editar', args=[self.firulais.pk]))
         self.assertContains(respuesta, 'value="Firulais"')
@@ -345,13 +345,13 @@ class MascotaViewTests(TestCase):
         self.assertContains(respuesta, 'Los datos de Max se actualizaron.')
 
     def test_editar_aplica_las_mismas_validaciones(self):
+        """El título sigue mostrando el nombre guardado, no el texto vacío que se envió."""
         respuesta = self.client.post(
             reverse('mascotas:editar', args=[self.firulais.pk]), datos_validos(nombre='', peso_kg='-1'),
         )
         self.assertEqual(respuesta.status_code, 200)
         self.assertIn('nombre', respuesta.context['form'].errors)
         self.assertIn('peso_kg', respuesta.context['form'].errors)
-        # El título sigue mostrando el nombre guardado, no el texto vacío que se envió
         self.assertContains(respuesta, 'Editar a Firulais')
         self.firulais.refresh_from_db()
         self.assertEqual(self.firulais.nombre, 'Firulais')
@@ -363,7 +363,6 @@ class MascotaViewTests(TestCase):
         self.mascota_de_luis.refresh_from_db()
         self.assertEqual(self.mascota_de_luis.nombre, 'Rocky')
 
-    # ----- HU-10: eliminar -----
     def test_eliminar_pide_confirmacion_con_get(self):
         respuesta = self.client.get(reverse('mascotas:eliminar', args=[self.firulais.pk]))
         self.assertContains(respuesta, '¿Eliminar a Firulais?')
@@ -381,7 +380,6 @@ class MascotaViewTests(TestCase):
         self.assertEqual(self.client.post(url).status_code, 404)
         self.assertTrue(Mascota.objects.filter(pk=self.mascota_de_luis.pk).exists())
 
-    # ----- HU-36: carnet de vacunación -----
     def test_carnet_muestra_la_mascota(self):
         respuesta = self.client.get(reverse('mascotas:carnet', args=[self.firulais.pk]))
         self.assertEqual(respuesta.status_code, 200)
@@ -397,7 +395,6 @@ class MascotaViewTests(TestCase):
         respuesta = self.client.get(reverse('mascotas:carnet', args=[self.mascota_de_luis.pk]))
         self.assertEqual(respuesta.status_code, 404)
 
-    # ----- HU-01: el menú enlaza a Mis mascotas -----
     def test_el_menu_muestra_mis_mascotas_con_sesion(self):
         respuesta = self.client.get(reverse('cuentas:inicio'))
         self.assertContains(respuesta, 'Mis mascotas')
@@ -418,10 +415,11 @@ class FotoMascotaTests(TestCase):
         self.assertIsNone(Mascota.objects.get(nombre='Michi').foto)
 
     def test_la_foto_se_guarda_en_la_base_reducida_a_webp(self):
+        """El lado mayor queda en 800 px, sin deformarse."""
         michi = self.crear_con_foto(tamano=(2000, 1000))
         imagen = Image.open(BytesIO(bytes(michi.foto)))
         self.assertEqual(imagen.format, 'WEBP')
-        self.assertEqual(imagen.size, (800, 400))  # el lado mayor queda en 800 px, sin deformarse
+        self.assertEqual(imagen.size, (800, 400))
 
     def test_el_detalle_muestra_la_foto(self):
         michi = self.crear_con_foto()
@@ -590,9 +588,9 @@ class GestionMascotasSuperadminTests(TestCase):
         self.assertFalse(Mascota.objects.filter(nombre='Max').exists())
 
     def test_no_repite_el_nombre_entre_las_mascotas_del_mismo_dueno(self):
+        """Con otro dueño, el mismo nombre sí se puede."""
         respuesta = self.client.post(reverse('mascotas:gestion_crear'), self.datos(dueno=self.ana.pk, nombre='firulais'))
         self.assertIn('nombre', respuesta.context['form'].errors)
-        # con otro dueño, el mismo nombre sí se puede
         self.client.post(reverse('mascotas:gestion_crear'), self.datos(nombre='Firulais'))
         self.assertEqual(Mascota.objects.filter(nombre='Firulais').count(), 2)
 
@@ -662,12 +660,12 @@ class CatalogoEspeciesTests(TestCase):
         self.assertIn('nombre', respuesta.context['form'].errors)
 
     def test_crea_una_raza_sin_repetirla_en_la_misma_especie(self):
+        """El mismo nombre en otra especie sí se puede."""
         gato = especie('gato')
         respuesta = self.client.post(reverse('mascotas:raza_crear'), {'especie': gato.pk, 'nombre': 'Snowshoe', 'activa': 'on'})
         self.assertRedirects(respuesta, reverse('mascotas:especies'))
         repetida = self.client.post(reverse('mascotas:raza_crear'), {'especie': gato.pk, 'nombre': 'persa'})
         self.assertIn('nombre', repetida.context['form'].errors)
-        # el mismo nombre en otra especie sí se puede
         self.client.post(reverse('mascotas:raza_crear'), {'especie': especie('conejo').pk, 'nombre': 'Persa'})
         self.assertTrue(Raza.objects.filter(especie__codigo='conejo', nombre='Persa').exists())
 
@@ -703,7 +701,7 @@ class CatalogoEspeciesTests(TestCase):
 
 
 class CarnetVacunacionTests(TestCase):
-    """HU-36: el carnet muestra las vacunas que registró el veterinario, con su estado."""
+    """El carnet muestra las vacunas que registró el veterinario, con su estado."""
 
     def setUp(self):
         from cuentas.models import Roles
@@ -759,16 +757,18 @@ class CarnetVacunacionTests(TestCase):
         self.assertEqual(self.estados(self.client.get(self.url)), [('Antirrábica de prueba', 'proxima')])
 
     def test_sin_refuerzo_queda_al_dia(self):
+        """Una vacuna sin refuerzo no tiene próxima dosis."""
         from historial.models import Vacuna
-        unica = Vacuna.objects.create(nombre='Dosis única de prueba')   # sin refuerzo: no hay próxima dosis
+        unica = Vacuna.objects.create(nombre='Dosis única de prueba')
         self.aplicar(vacuna=unica, proxima_en_dias=None)
         respuesta = self.client.get(self.url)
         self.assertEqual(self.estados(respuesta), [('Dosis única de prueba', 'al_dia')])
         self.assertContains(respuesta, 'Sin refuerzo')
 
     def test_una_dosis_vieja_ya_renovada_no_aparece_vencida(self):
-        self.aplicar(hace_dias=400, proxima_en_dias=-35)   # la del año pasado
-        self.aplicar(hace_dias=30, proxima_en_dias=335)    # el refuerzo de este año
+        """La dosis del año pasado ya se renovó con el refuerzo de este año."""
+        self.aplicar(hace_dias=400, proxima_en_dias=-35)
+        self.aplicar(hace_dias=30, proxima_en_dias=335)
         estados = [estado for _, estado in self.estados(self.client.get(self.url))]
         self.assertEqual(estados, ['al_dia', 'reforzada'])
 
@@ -800,9 +800,10 @@ class CatalogoEnCacheTests(TestCase):
         return str(formulario['especie']) + str(formulario['raza'])
 
     def test_el_segundo_formulario_no_consulta_la_base(self):
-        with self.assertNumQueries(2):   # fallo: especies y razas
+        """El primero falla en el caché y consulta especies y razas; el segundo acierta y no consulta nada."""
+        with self.assertNumQueries(2):
             self.dibujar()
-        with self.assertNumQueries(0):   # acierto
+        with self.assertNumQueries(0):
             html = self.dibujar()
         self.assertIn('Mestizo', html)
         self.assertIn('Siamés', html)
@@ -819,22 +820,27 @@ class CatalogoEnCacheTests(TestCase):
         self.assertNotIn('Siamés', html)
 
     def test_al_editar_conserva_su_raza_aunque_se_haya_desactivado(self):
+        """
+        El primer dibujo guarda las opciones del catálogo activo; después de desactivar Siamés, el catálogo
+        activo vuelve al caché ya sin ella. Como la lista guardada no la incluye, el formulario de esa
+        mascota se arma sin caché para que la conserve.
+        """
         mascota = crear_mascota(self.dueno, especie='gato', raza='Siamés')
-        self.dibujar()   # guarda las opciones del catálogo activo
+        self.dibujar()
         with self.captureOnCommitCallbacks(execute=True):
             siames = mascota.raza
             siames.activa = False
             siames.save()
-        self.dibujar()   # el catálogo activo, ya sin Siamés, vuelve al caché
-        # La lista guardada ya no la incluye: ese formulario se arma sin caché para que la mascota la conserve
+        self.dibujar()
         self.assertIn(f'<option value="{mascota.raza_id}" selected>Siamés</option>', self.dibujar(instance=mascota))
 
     def test_la_validacion_no_usa_el_caché(self):
+        """El caché todavía muestra la raza desactivada, pero la base no la acepta."""
         self.dibujar()
-        Raza.objects.filter(nombre='Siamés').update(activa=False)   # el caché todavía la muestra...
+        Raza.objects.filter(nombre='Siamés').update(activa=False)
         formulario = MascotaForm(dueno=self.dueno, data={
             'nombre': 'Michi', 'especie': especie('gato').pk, 'raza': raza('gato', 'Siamés').pk, 'sexo': 'H',
             'fecha_nacimiento': '2022-01-01', 'peso_kg': '4',
         })
-        self.assertFalse(formulario.is_valid())   # ...pero la base no la acepta
+        self.assertFalse(formulario.is_valid())
         self.assertIn('raza', formulario.errors)

@@ -29,9 +29,6 @@ from .models import Notificacion, TipoNotificacion
 from .services import MAX_INTENTOS_CORREO, NotificacionService
 
 
-# ---------------------------------------------------------------------------
-# F8: avisos por correo y recordatorio de 24 h (RF-23, RF-24)
-# ---------------------------------------------------------------------------
 class AvisosDeCitasTests(TestCase):
     """Agendar, reprogramar y cancelar avisan al cliente y al veterinario, y solo si el cambio se guardó."""
 
@@ -55,12 +52,16 @@ class AvisosDeCitasTests(TestCase):
 
     @override_settings(AVISOS_EN_SEGUNDO_PLANO=True)
     def test_en_produccion_el_correo_sale_en_otro_hilo_y_la_reserva_no_espera(self):
+        """
+        agendar() ya ejecuta los avisos de on_commit. Sale un hilo por aviso (cliente y veterinario), nada se
+        envía mientras responde la reserva y la campana ya tiene los dos avisos.
+        """
         with patch('notificaciones.services.threading.Thread') as hilo:
-            self.agendar()   # agendar() ya ejecuta los avisos de on_commit
-        self.assertEqual(hilo.call_count, 2)                   # un hilo por aviso (cliente y veterinario)
+            self.agendar()
+        self.assertEqual(hilo.call_count, 2)
         self.assertEqual(hilo.return_value.start.call_count, 2)
-        self.assertEqual(len(mail.outbox), 0)                  # nada se envió mientras respondía la reserva
-        self.assertEqual(Notificacion.objects.count(), 2)      # la campana ya los tiene
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(Notificacion.objects.count(), 2)
 
     def test_agendar_manda_dos_correos_y_guarda_dos_avisos(self):
         cita = self.agendar()
@@ -70,13 +71,14 @@ class AvisosDeCitasTests(TestCase):
         self.assertEqual(Notificacion.objects.filter(cita=cita, tipo=TipoNotificacion.AGENDADA).count(), 2)
 
     def test_los_avisos_se_envian_solo_al_confirmar_la_transaccion(self):
+        """Los avisos esperan al commit: si la transacción se deshace, no salen."""
         with self.captureOnCommitCallbacks(execute=False) as pendientes:
             self.client.post(reverse('citas:agendar'), {
                 'mascota': self.mascota.pk, 'servicio': self.servicio.pk, 'veterinario': self.veterinario.pk,
                 'fecha': self.fecha.isoformat(), 'hora': '09:30',
             })
-        self.assertEqual(len(pendientes), 1)       # esperan al commit
-        self.assertEqual(len(mail.outbox), 0)      # si la transacción se deshace, no salen
+        self.assertEqual(len(pendientes), 1)
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_un_turno_ocupado_no_avisa_a_nadie(self):
         self.agendar()
@@ -173,7 +175,7 @@ class ReintentoDeCorreosTests(TestCase):
         self.assertEqual(aviso.intentos_correo, 1)
 
     def test_un_error_de_programacion_no_se_esconde_como_falla_del_correo(self):
-        # El plan B es solo para fallas del SMTP o de la red; un error del código tiene que salir a la luz
+        """El plan B es solo para fallas del SMTP o de la red; un error del código tiene que salir a la luz."""
         aviso = self.aviso()
         with patch('django.core.mail.EmailMultiAlternatives.send', side_effect=ValueError('plantilla rota')):
             with self.assertRaises(ValueError):
@@ -186,8 +188,8 @@ class ReintentoDeCorreosTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
 
     def test_si_otro_proceso_ya_conto_el_intento_no_se_envia_dos_veces(self):
+        """Otro proceso (el hilo del primer envío o el comando) lo reservó después de que se leyó este aviso."""
         aviso = self.aviso()
-        # Otro proceso (el hilo del primer envío o el comando) lo reservó después de que se leyó este aviso
         Notificacion.objects.filter(pk=aviso.pk).update(intentos_correo=1)
         self.assertFalse(NotificacionService.enviar(aviso))
         self.assertEqual(len(mail.outbox), 0)
@@ -203,8 +205,9 @@ class ReintentoDeCorreosTests(TestCase):
         self.assertEqual(aviso.intentos_correo, 2)
 
     def test_no_reintenta_enseguida_ni_avisos_viejos(self):
-        self.aviso(hace=timedelta(minutes=5), intentos_correo=1)   # recién falló: se espera media hora
-        self.aviso(hace=timedelta(days=3), intentos_correo=1)      # ya no tiene sentido mandarlo
+        """Uno que recién falló espera media hora; uno de hace 3 días ya no tiene sentido mandarlo."""
+        self.aviso(hace=timedelta(minutes=5), intentos_correo=1)
+        self.aviso(hace=timedelta(days=3), intentos_correo=1)
         self.assertEqual(NotificacionService.reintentar_correos(), 0)
         self.assertEqual(len(mail.outbox), 0)
 
@@ -221,6 +224,7 @@ class ReintentoDeCorreosTests(TestCase):
         self.assertEqual(NotificacionService.reintentar_correos(), 0)
 
     def test_tres_fallas_seguidas_dejan_el_aviso_solo_en_la_campana(self):
+        """El correo se rinde, pero el plan B (la campana) sigue ahí."""
         aviso = self.aviso()
         with self.smtp_caido(), self.assertLogs('notificaciones.services', level='ERROR'):
             for _ in range(MAX_INTENTOS_CORREO + 1):
@@ -228,7 +232,7 @@ class ReintentoDeCorreosTests(TestCase):
         aviso.refresh_from_db()
         self.assertEqual(aviso.intentos_correo, MAX_INTENTOS_CORREO)
         self.assertFalse(aviso.correo_enviado)
-        self.assertEqual(CampanaService.no_leidas(self.cliente), 1)   # el plan B sigue ahí
+        self.assertEqual(CampanaService.no_leidas(self.cliente), 1)
 
     @override_settings(CORREO_AVISOS=False)
     def test_con_el_correo_apagado_no_reintenta_nada(self):
@@ -292,7 +296,7 @@ class RecordatoriosTests(TestCase):
 
 
 class RecordatoriosDeVacunasTests(TestCase):
-    """enviar_recordatorios también avisa al dueño una semana antes de la próxima dosis de una vacuna (HU-37)."""
+    """enviar_recordatorios también avisa al dueño una semana antes de la próxima dosis de una vacuna."""
 
     def setUp(self):
         self.hoy = timezone.localdate()
@@ -343,8 +347,9 @@ class RecordatoriosDeVacunasTests(TestCase):
         self.assertFalse(Notificacion.objects.filter(tipo=TipoNotificacion.VACUNA).exists())
 
     def test_si_ya_recibio_otra_dosis_no_avisa(self):
+        """La mascota ya se vacunó otra vez hace 5 días, así que la dosis anterior no avisa."""
         self.dosis(3)
-        self.dosis(360, aplicada_hace_dias=5)   # ya se vacunó otra vez
+        self.dosis(360, aplicada_hace_dias=5)
         self.ejecutar()
         self.assertFalse(Notificacion.objects.filter(tipo=TipoNotificacion.VACUNA).exists())
 
@@ -381,9 +386,10 @@ class CampanaTests(TestCase):
         self.assertContains(respuesta, 'Notificaciones: 2 sin leer')
 
     def test_abrir_los_avisos_los_marca_como_leidos(self):
+        """Muestra solo los avisos de quien entra y, después de verlos, ya no salen como nuevos."""
         respuesta = self.client.get(reverse('notificaciones:lista'))
         self.assertContains(respuesta, 'Primero')
-        self.assertNotContains(respuesta, 'Ajeno')     # solo los suyos
+        self.assertNotContains(respuesta, 'Ajeno')
         self.assertContains(respuesta, 'Nuevo', count=2)
         self.assertEqual(CampanaService.no_leidas(self.cliente), 0)
         self.assertNotContains(self.client.get(reverse('notificaciones:lista')), 'Nuevo')

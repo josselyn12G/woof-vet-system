@@ -1,13 +1,13 @@
 """
 python manage.py enviar_recordatorios
 
-Manda el recordatorio de 24 horas (RF-24) a los clientes con una cita confirmada que empieza en 23 a 25 horas.
+Manda el recordatorio de 24 horas a los clientes con una cita confirmada que empieza en 23 a 25 horas.
 Está pensado para correr cada hora (en Render, un Cron Job con "0 * * * *"). Se puede ejecutar varias veces
 seguidas sin repetir avisos: una cita que ya tiene su recordatorio no vuelve a recibirlo, y una cancelada
 nunca lo recibe.
 
-También avisa a los dueños cuando faltan 7 días o menos para la próxima dosis de una vacuna (HU-37), una sola
-vez por dosis, y no si la mascota ya recibió otra dosis de esa vacuna.
+También avisa a los dueños cuando faltan 7 días o menos para la próxima dosis de una vacuna, una sola vez
+por dosis, y no si la mascota ya recibió otra dosis de esa vacuna.
 
 Al final reintenta los correos de los avisos que no salieron (el fallback de las notificaciones): cada aviso
 se reintenta como máximo 3 veces en total, con al menos una hora entre intentos.

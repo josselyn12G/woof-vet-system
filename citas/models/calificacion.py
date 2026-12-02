@@ -1,4 +1,4 @@
-"""La calificación que el cliente le da a una cita atendida (F7, RF-21)."""
+"""La calificación que el cliente le da a una cita atendida."""
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 

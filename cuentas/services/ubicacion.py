@@ -1,4 +1,9 @@
-"""País → provincia → ciudad: las listas de los desplegables y la regla de que encajen entre sí."""
+"""
+País → provincia → ciudad: las listas de los desplegables y la regla de que encajen entre sí.
+
+El árbol país → provincias → ciudades casi nunca cambia, así que se guarda entero en el caché bajo
+CLAVE_ARBOL; cuentas/signals.py lo borra cuando alguien edita una provincia o una ciudad.
+"""
 from django.core.exceptions import ValidationError
 
 from compartido.cache import memorizar
@@ -6,8 +11,6 @@ from cuentas.models import Ciudad, Pais, Provincia
 
 PAIS_POR_DEFECTO = 'Ecuador'
 
-# El árbol país → provincias → ciudades casi nunca cambia: se guarda entero en el caché (cuentas/signals.py lo
-# borra cuando alguien edita una provincia o una ciudad)
 CLAVE_ARBOL = 'ubicacion:arbol'
 
 
@@ -22,9 +25,11 @@ def armar_arbol():
 
 
 class UbicacionService:
+    """Consultas de países, provincias y ciudades, y la regla de que encajen entre sí."""
 
     @staticmethod
     def paises():
+        """Todos los países."""
         return Pais.objects.all()
 
     @staticmethod
@@ -55,7 +60,7 @@ class UbicacionService:
     @staticmethod
     def validar(pais, provincia, ciudad):
         """
-        La regla de los desplegables dependientes, en el servidor (decisión d8): la ciudad pertenece a la provincia
+        La regla de los desplegables dependientes, en el servidor: la ciudad pertenece a la provincia
         y la provincia al país. Así no sirve armar a mano un POST con una ciudad de otra provincia.
         """
         if provincia.pais_id != pais.pk:

@@ -9,13 +9,14 @@ from .campos import SelectorHora
 
 class HorarioForm(forms.ModelForm):
     """Un bloque del horario. El veterinario no va en el formulario: la vista lo toma de request.user
-    y lo pone en la instancia antes de validar, así clean() del modelo revisa los cruces con sus bloques."""
+    y lo pone en la instancia antes de validar, así clean() del modelo revisa los cruces con sus bloques.
+    La fecha usa el formato %Y-%m-%d porque los input type="date" y type="time" solo entienden 2026-11-02 y
+    09:00."""
 
     class Meta:
         model = HorarioVeterinario
         fields = ['fecha', 'hora_inicio', 'hora_fin']
         widgets = {
-            # format: el input type="date" y type="time" solo entienden 2026-11-02 y 09:00
             'fecha': forms.DateInput(attrs={'type': 'date', 'class': 'control-panel', 'data-fecha-bloque': ''},
                                      format='%Y-%m-%d'),
             'hora_inicio': SelectorHora(),
@@ -29,9 +30,11 @@ class HorarioForm(forms.ModelForm):
         return fecha
 
     def clean(self):
+        """
+        Al editar, self.instance todavía tiene el bloque guardado (los datos nuevos se copian después), así que
+        se revisa que sus citas confirmadas sigan cabiendo en el día y las horas nuevas.
+        """
         datos = super().clean()
-        # Al editar, self.instance todavía tiene el bloque guardado (los datos nuevos se copian después):
-        # se revisa que sus citas confirmadas sigan cabiendo en el día y las horas nuevas (RF-09)
         nuevos = [datos.get(campo) for campo in ('fecha', 'hora_inicio', 'hora_fin')]
         if self.instance.pk and all(nuevos):
             HorarioService.validar_cambio(self.instance, *nuevos)

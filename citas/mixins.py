@@ -17,25 +17,34 @@ from .services.horarios import lunes_de
 
 
 class HorarioDelVeterinarioMixin(VeterinarioRequeridoMixin):
-    """Solo el veterinario entra (403 para los demás) y solo ve sus bloques: el de otro veterinario
-    no está en la consulta, así que get_object() responde 404."""
+    """
+    Solo el veterinario entra (403 para los demás) y solo ve sus bloques: el de otro veterinario
+    no está en la consulta, así que get_object() responde 404.
+
+    - rutas: el nombre de cada URL del horario (las de la gestión llevan además el id del veterinario).
+    - el_horario: cómo se nombra el horario en los mensajes («se cruzaban con tu horario»).
+    - vet_gestionado es None en el contexto, así la plantilla dice «Mi horario».
+    """
     model = HorarioVeterinario
-    # Nombre de cada URL del horario (las de la gestión llevan además el id del veterinario)
     rutas = {'semana': 'citas:horario', 'editar': 'citas:horario_editar', 'eliminar': 'citas:horario_eliminar',
              'copiar': 'citas:horario_copiar', 'servicios': 'citas:mis_servicios'}
-    el_horario = 'tu horario'   # para los mensajes: "se cruzaban con tu horario"
+    el_horario = 'tu horario'
 
     @property
     def veterinario(self):
+        """El dueño del horario: el veterinario que inició sesión."""
         return self.request.user
 
     def url(self, nombre, *args):
+        """La URL del horario con ese nombre (semana, editar, eliminar, copiar o servicios)."""
         return reverse(self.rutas[nombre], args=args)
 
     def url_semana(self, fecha):
+        """La semana del horario que contiene esa fecha."""
         return f"{self.url('semana')}?semana={lunes_de(fecha).isoformat()}"
 
     def texto_servicios(self, cantidad):
+        """El mensaje después de guardar los servicios que atiende."""
         return f'Ahora atiendes {plural(cantidad, "servicio")}.'
 
     def get_queryset(self):
@@ -43,7 +52,7 @@ class HorarioDelVeterinarioMixin(VeterinarioRequeridoMixin):
 
     def get_context_data(self, **kwargs):
         contexto = super().get_context_data(**kwargs)
-        contexto['vet_gestionado'] = None   # la plantilla dice "Mi horario"
+        contexto['vet_gestionado'] = None
         return contexto
 
 

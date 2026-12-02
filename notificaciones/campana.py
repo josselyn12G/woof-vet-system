@@ -1,8 +1,8 @@
 """
 La campana del panel: cuántos avisos sin leer tiene la persona, sus últimos avisos agrupados y marcarlos leídos.
 
-Salió de NotificacionService (segregación de interfaces): la vista de la campana y el procesador de contexto
-solo necesitan esto, no cómo se crean, se envían o se reintentan los avisos.
+Está separada de NotificacionService (segregación de interfaces): la vista de la campana y el procesador de
+contexto solo necesitan esto, no cómo se crean, se envían o se reintentan los avisos.
 """
 from django.utils import timezone
 from django.utils.formats import date_format

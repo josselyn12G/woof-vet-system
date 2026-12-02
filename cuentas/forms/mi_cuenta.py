@@ -1,4 +1,4 @@
-"""Mi cuenta: editar mis datos (HU-22) y cambiar mi contraseña (HU-21)."""
+"""Mi cuenta: editar mis datos y cambiar mi contraseña."""
 from django import forms
 from django.contrib.auth.forms import PasswordChangeForm
 

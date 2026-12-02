@@ -21,7 +21,7 @@
     <a class="boton-panel boton-panel--secundario" href="{% url 'citas:gestion_horarios' %}?semana={{ lunes|date:'Y-m-d' }}"><i class="bi bi-arrow-left" aria-hidden="true"></i>Todos los horarios</a>
   {% endif %}
   {% if se_puede_copiar %}
-    {# Copiar la semana anterior para no cargarlo todo de nuevo (HU-26) #}
+    {# Copiar la semana anterior para no cargarlo todo de nuevo #}
     <form method="post" action="{{ rutas.copiar }}">
       {% csrf_token %}
       <input type="hidden" name="semana" value="{{ lunes|date:'Y-m-d' }}">

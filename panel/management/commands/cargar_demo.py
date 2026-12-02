@@ -16,7 +16,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **opciones):
-        # En Neon los datos quedan para todos: se pide confirmarlo a propósito
+        """Carga la demo una sola vez. Fuera de SQLite (en Neon los datos quedan para todos) pide --confirmar."""
         if connection.vendor != 'sqlite' and not opciones['confirmar']:
             raise CommandError(
                 f'La base es {connection.vendor} ({connection.settings_dict.get("HOST") or "local"}). '

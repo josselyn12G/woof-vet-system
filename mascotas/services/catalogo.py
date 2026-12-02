@@ -1,10 +1,14 @@
+"""
+El catálogo de especies y razas.
+
+CLAVE_OPCIONES guarda en el caché las opciones de especie y raza del formulario de la mascota;
+mascotas/signals.py las borra cuando el superadministrador edita el catálogo.
+"""
 from django.db.models import Count, Prefetch, ProtectedError, Q
 
 from compartido.cache import memorizar
 from mascotas.models import Especie, Raza
 
-# Las opciones de especie y raza del formulario de la mascota (mascotas/signals.py las borra cuando el
-# superadministrador edita el catálogo)
 CLAVE_OPCIONES = 'catalogo:especies-y-razas'
 
 
@@ -13,10 +17,12 @@ class CatalogoService:
 
     @staticmethod
     def especies():
+        """Todas las especies, activas o no."""
         return Especie.objects.all()
 
     @staticmethod
     def razas():
+        """Todas las razas, activas o no."""
         return Raza.objects.all()
 
     @staticmethod
@@ -62,10 +68,12 @@ class CatalogoService:
 
     @staticmethod
     def especie_repetida(nombre, excluir_pk=None):
+        """True si otra especie ya se llama así (sin importar mayúsculas)."""
         return Especie.objects.filter(nombre__iexact=nombre).exclude(pk=excluir_pk).exists()
 
     @staticmethod
     def codigo_usado(codigo):
+        """True si alguna especie ya usa ese código."""
         return Especie.objects.filter(codigo=codigo).exists()
 
     @staticmethod

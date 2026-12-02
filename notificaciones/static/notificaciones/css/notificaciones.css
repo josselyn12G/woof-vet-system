@@ -1,7 +1,7 @@
 /* Los estilos de la página de avisos (notificaciones/lista.html). Usa los tokens del panel (static/css/panel.css). */
 
 /* ==========================================================================
-   Notificaciones (F8): la lista de avisos de la campana
+   Notificaciones: la lista de avisos de la campana
    ========================================================================== */
 .aviso {
   display: flex;

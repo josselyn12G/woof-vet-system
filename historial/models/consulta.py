@@ -14,12 +14,13 @@ from cuentas.models import Roles
 
 class Consulta(models.Model):
     """
-    Lo que pasó en una visita: motivo, peso, diagnóstico e indicaciones para el dueño (RF-20).
+    Lo que pasó en una visita: motivo, peso, diagnóstico e indicaciones para el dueño.
 
     Nace de una cita atendida, una sola por cita (OneToOne). Como en el ER, la cita es opcional para
     una emergencia sin reserva; la mascota y el veterinario se guardan aparte para leer la historia rápido.
+    La cita usa PROTECT: una cita con consulta no se borra (de todas formas las citas no se borran, cambian de
+    estado).
     """
-    # PROTECT: una cita con consulta no se borra (de todas formas las citas no se borran: cambian de estado)
     cita = models.OneToOneField(
         'citas.Cita', on_delete=models.PROTECT, related_name='consulta', null=True, blank=True,
     )

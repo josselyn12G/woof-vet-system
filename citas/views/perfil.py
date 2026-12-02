@@ -1,4 +1,4 @@
-"""F7: el perfil público del veterinario con su reputación (RF-22)."""
+"""El perfil público del veterinario con su reputación."""
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404
 from django.views.generic import TemplateView

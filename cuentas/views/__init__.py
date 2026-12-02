@@ -15,14 +15,9 @@ from .ubicacion import CiudadesView, ProvinciasView
 from .usuarios import ReporteUsuariosView, UsuarioEditarView, UsuarioListView
 
 __all__ = [
-    # acceso
     'InicioView', 'RegistroView', 'LoginDosPasosView', 'VerificarView',
-    # cuenta
     'MiCuentaView', 'CambiarContrasenaView', 'ReenviarVerificacionView', 'VerificarCorreoView', 'TerminosView',
-    # ubicacion
     'ProvinciasView', 'CiudadesView',
-    # usuarios
     'UsuarioListView', 'ReporteUsuariosView', 'UsuarioEditarView',
-    # equipo
     'EquipoListView', 'EquipoCrearView', 'EquipoEditarView', 'EquipoContrasenaView', 'EquipoEstadoView',
 ]

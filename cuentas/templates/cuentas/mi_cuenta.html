@@ -10,7 +10,7 @@
 
 {% block panel_contenido %}
   <div class="mi-cuenta">
-    {# HU-22: mis datos. País → provincia → ciudad con los mismos desplegables del registro (ubicacion.js) #}
+    {# Mis datos. País → provincia → ciudad con los mismos desplegables del registro (ubicacion.js) #}
     <section class="bloque-panel" aria-labelledby="titulo-datos">
       <div class="bloque-panel__cabecera"><h2 class="bloque-panel__titulo" id="titulo-datos">Mis datos</h2></div>
       <form class="formulario-panel" method="post" novalidate
@@ -32,7 +32,7 @@
     </section>
 
     <aside class="mi-cuenta__lado">
-      {# HU-13: el estado del correo #}
+      {# El estado del correo #}
       <section class="bloque-panel" aria-labelledby="titulo-correo">
         <h2 class="bloque-panel__titulo" id="titulo-correo">Correo</h2>
         <p class="mi-cuenta__dato">{{ user.email }}</p>
@@ -47,14 +47,14 @@
         {% endif %}
       </section>
 
-      {# HU-21: la contraseña #}
+      {# La contraseña #}
       <section class="bloque-panel" aria-labelledby="titulo-contrasena">
         <h2 class="bloque-panel__titulo" id="titulo-contrasena">Contraseña</h2>
         <p class="formulario-panel__ayuda">Cámbiala si crees que alguien más la conoce.</p>
         <a class="boton-panel boton-panel--secundario" href="{% url 'cuentas:cambiar_contrasena' %}"><i class="bi bi-key" aria-hidden="true"></i>Cambiar contraseña</a>
       </section>
 
-      {# HU-23: cuándo aceptó los términos #}
+      {# Cuándo aceptó los términos #}
       <section class="bloque-panel" aria-labelledby="titulo-terminos">
         <h2 class="bloque-panel__titulo" id="titulo-terminos">Términos y datos</h2>
         <p class="formulario-panel__ayuda">

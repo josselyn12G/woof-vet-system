@@ -6,6 +6,8 @@ from .comunes import con_estilo_del_panel
 
 
 class PerfilVeterinarioForm(forms.ModelForm):
+    """Usa el prefijo «perfil» porque convive en la misma página con el formulario de la cuenta."""
+
     class Meta:
         model = PerfilVeterinario
         fields = ['especialidad', 'anios_experiencia', 'descripcion', 'verificado']
@@ -20,6 +22,6 @@ class PerfilVeterinarioForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
-        kwargs.setdefault('prefix', 'perfil')   # convive en la misma página con el formulario de la cuenta
+        kwargs.setdefault('prefix', 'perfil')
         super().__init__(*args, **kwargs)
         con_estilo_del_panel(self)

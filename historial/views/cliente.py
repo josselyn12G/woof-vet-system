@@ -31,7 +31,8 @@ class MascotasDelClienteMixin(ClienteRequeridoMixin):
 class MiHistoriaClinicaView(MascotasDelClienteMixin, TemplateView):
     """
     Historia clínica (menú del cliente): un reporte por mascota (la primera si no eligió) y flechas para pasar
-    a la anterior o a la siguiente. La vista es la misma que ven el veterinario y la clínica (_hc_vista.html).
+    a la anterior o a la siguiente; al llegar al final, las flechas dan la vuelta. La vista es la misma que ven
+    el veterinario y la clínica (_hc_vista.html).
     """
     template_name = 'historial/cliente/mi_historia.html'
 
@@ -41,7 +42,6 @@ class MiHistoriaClinicaView(MascotasDelClienteMixin, TemplateView):
         mascota = self.elegida(mascotas) or mascotas.first()
         contexto.update({'mascotas': mascotas, 'mascota': mascota})
         if mascota is not None:
-            # Para pasar de un reporte al otro con las flechas (da la vuelta al llegar al final)
             lista = list(mascotas)
             i = lista.index(mascota)
             contexto.update({
@@ -74,7 +74,8 @@ class MisRecetasView(MascotasDelClienteMixin, TemplateView):
 class TratamientoView(ClienteRequeridoMixin, TemplateView):
     """
     El tratamiento de una consulta: cada medicamento con su imagen, la dosis del veterinario, la siguiente toma
-    y un check por día. Solo consultas de sus mascotas que tienen receta (las demás responden 404).
+    y un check por día. Solo consultas de sus mascotas que tienen receta (las demás responden 404). La tarjeta
+    con la foto (_hc_mascota.html) pregunta por tiene_foto, como en el resto de las fichas.
     """
     template_name = 'historial/cliente/tratamiento.html'
 
@@ -84,7 +85,6 @@ class TratamientoView(ClienteRequeridoMixin, TemplateView):
         if not datos['tratamientos']:
             raise Http404('Ese tratamiento no existe o no es de tus mascotas.')
         tratamiento = datos['tratamientos'][0]
-        # La tarjeta con la foto (_hc_mascota.html) pregunta por tiene_foto, como en el resto de las fichas
         tratamiento['mascota'].tiene_foto = tratamiento['mascota'].foto is not None
         contexto.update({
             'tratamiento': tratamiento,
@@ -129,13 +129,14 @@ class MarcarDiaView(ClienteRequeridoMixin, View):
 class GuardarDiasView(ClienteRequeridoMixin, View):
     """
     POST al cerrar el pop-up de un medicamento: los días que quedaron marcados (dia=AAAA-MM-DD, varias veces).
-    Guarda todo de una vez (TratamientoService.guardar_dias). Con fetch responde JSON; si no, vuelve al tratamiento.
+    Guarda todo de una vez (TratamientoService.guardar_dias). El pop-up guarda con fetch y recibe JSON; sin
+    JavaScript, vuelve al tratamiento.
     """
     http_method_names = ['post']
 
     def post(self, request, pk):
         receta = get_object_or_404(TratamientoService.recetas_del_dueno(request.user), pk=pk)
-        con_fetch = request.headers.get('X-Requested-With') == 'fetch'   # el pop-up guarda con fetch
+        con_fetch = request.headers.get('X-Requested-With') == 'fetch'
         try:
             dias = [date.fromisoformat(valor) for valor in request.POST.getlist('dia')]
             marcados = TratamientoService.guardar_dias(receta, dias)

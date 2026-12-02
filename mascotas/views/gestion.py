@@ -1,4 +1,8 @@
-"""Gestión de la clínica: todas las mascotas (administrador) y su ficha completa (superadministrador)."""
+"""
+Gestión de la clínica: todas las mascotas (administrador) y su ficha completa (superadministrador).
+
+El superadministrador además crea, corrige y elimina la ficha de cualquier mascota, y puede cambiar su dueño.
+"""
 from django.contrib import messages
 from django.http import Http404
 from django.urls import reverse_lazy
@@ -12,7 +16,10 @@ from ..services import MascotaService
 
 
 class MascotaGestionListView(AdministradorRequeridoMixin, BusquedaMixin, ListView):
-    """Todas las mascotas con su dueño: buscador (mascota, dueño, cédula o teléfono) y filtro por especie."""
+    """
+    Todas las mascotas con su dueño: buscador (mascota, dueño, cédula o teléfono) y filtro por especie. Solo se
+    marca un filtro que existe: una especie inventada en la URL queda en «Todas».
+    """
     template_name = 'mascotas/gestion/lista.html'
     context_object_name = 'mascotas'
     paginate_by = 12
@@ -26,7 +33,6 @@ class MascotaGestionListView(AdministradorRequeridoMixin, BusquedaMixin, ListVie
         resumen = MascotaService.resumen_de_la_clinica()
         contexto.update({
             'buscar': self.buscar(),
-            # Solo se marca un filtro que existe (una especie inventada en la URL queda en "Todas")
             'especie_elegida': especie if any(fila['codigo'] == especie for fila in resumen['por_especie']) else '',
             'resumen': resumen,
         })
@@ -50,23 +56,26 @@ class MascotaGestionDetailView(AdministradorRequeridoMixin, DetailView):
         return contexto
 
 
-# ---------------------------------------------------------------------------
-# Superadministrador: crea, corrige y elimina la ficha de cualquier mascota (también cambia su dueño)
-# ---------------------------------------------------------------------------
 class MascotaGestionCreateView(FormularioGestionMixin, CreateView):
+    """
+    El superadministrador registra una mascota para cualquier cliente. ?dueno=<id> deja elegido al dueño (por
+    ejemplo, desde la búsqueda de un cliente).
+    """
     success_message = 'Se registró a %(nombre)s.'
 
     def get_initial(self):
-        # ?dueno=<id> deja elegido al dueño (por ejemplo, desde la búsqueda de un cliente)
         return {'dueno': self.request.GET.get('dueno')}
 
 
 class MascotaGestionUpdateView(FormularioGestionMixin, UpdateView):
+    """
+    El superadministrador corrige la ficha de cualquier mascota. Si el POST tiene errores, self.object ya trae
+    lo que se escribió, así que el título usa el nombre guardado.
+    """
     context_object_name = 'mascota'
     success_message = 'Se guardaron los cambios de %(nombre)s.'
 
     def get_context_data(self, **kwargs):
-        # Si el POST tiene errores, self.object ya trae lo que se escribió: el título usa el nombre guardado
         kwargs['nombre_original'] = MascotaService.nombre_guardado(self.object.pk)
         return super().get_context_data(**kwargs)
 

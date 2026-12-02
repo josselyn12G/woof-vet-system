@@ -21,12 +21,16 @@ class GestionCitasView(AdministradorRequeridoMixin, ListView):
     """
     Todas las citas de la clínica en pestañas (?vista=proximas|hoy|pasadas|todas), con buscador
     y filtros por estado, veterinario y servicio. Desde aquí se cancela una cita confirmada.
+
+    Los filtros se pasan a la plantilla sin la página, para que los enlaces de la paginación los conserven.
+    Los gráficos muestran los últimos 30 días: por estado (dona) y por servicio (columnas).
     """
     template_name = 'citas/gestion/citas.html'
     context_object_name = 'citas'
     paginate_by = 20
 
     def vista(self):
+        """La pestaña elegida; una inventada en la URL vuelve a Próximas."""
         vista = self.request.GET.get('vista', 'proximas')
         return vista if vista in VISTAS_GESTION else 'proximas'
 
@@ -36,7 +40,6 @@ class GestionCitasView(AdministradorRequeridoMixin, ListView):
 
     def get_context_data(self, **kwargs):
         contexto = super().get_context_data(**kwargs)
-        # Los filtros sin la página, para que los enlaces de las páginas los conserven
         consulta = self.request.GET.copy()
         consulta.pop('page', None)
         sin_vista = consulta.copy()
@@ -48,7 +51,6 @@ class GestionCitasView(AdministradorRequeridoMixin, ListView):
             'vista': self.vista(),
             'vistas': VISTAS_GESTION.items(),
             'resumen': resumen,
-            # Gráficos de los últimos 30 días: por estado (dona) y por servicio (columnas)
             'dona_estados': dona([('Atendidas', resumen['atendidas']), ('Próximos 7 días', resumen['semana']),
                                   ('No asistió', resumen['no_asistio']), ('Canceladas', resumen['canceladas'])]),
             'columnas_servicios': columnas(EstadisticasService.series_de_indicadores(hoy - timedelta(days=29), hoy)['por_servicio']),
@@ -63,7 +65,8 @@ class GestionCitasView(AdministradorRequeridoMixin, ListView):
 class GestionCancelarCitaView(AdministradorRequeridoMixin, View):
     """
     El administrador cancela una cita confirmada que todavía no empieza (POST); el turno vuelve a quedar libre.
-    El cliente y el veterinario reciben el aviso con el motivo, si se escribió uno.
+    El cliente y el veterinario reciben el aviso con el motivo, si se escribió uno. Después solo se vuelve a la
+    propia gestión de citas, nunca a una URL de afuera.
     """
     http_method_names = ['post']
 
@@ -78,7 +81,6 @@ class GestionCancelarCitaView(AdministradorRequeridoMixin, View):
             anunciar_al_confirmar(cita_cancelada, cita, cancelada_por=request.user, motivo=motivo)
             messages.success(request, f'Se canceló la cita de {cita.mascota}. El horario quedó libre.')
         destino = request.POST.get('volver', '')
-        # Solo se vuelve a la propia gestión de citas (nunca a una URL de afuera)
         if not destino.startswith(reverse('citas:gestion_citas')):
             destino = reverse('citas:gestion_citas')
         return redirect(destino)
@@ -96,15 +98,17 @@ class GestionHorariosView(AdministradorRequeridoMixin, TemplateView):
 
 class IndicadoresView(AdministradorRequeridoMixin, TemplateView):
     """
-    Indicadores de la agenda (RF-25, §2.5): por rango de fechas y, si se elige, de un solo veterinario.
+    Indicadores de la agenda por rango de fechas y, si se elige, de un solo veterinario.
     Citas por estado, ocupación de cada veterinario e ingresos de las citas atendidas.
+
+    Sin parámetros, el formulario se llena con los últimos 30 días (lo mismo que se muestra). Los gráficos son
+    las citas por estado (dona), por día (línea), por servicio e ingresos por veterinario (columnas).
     """
     template_name = 'citas/gestion/indicadores.html'
 
     def get_context_data(self, **kwargs):
         contexto = super().get_context_data(**kwargs)
         veterinarios = CitaService.veterinarios()
-        # Sin parámetros, el formulario se llena con los últimos 30 días (lo mismo que se muestra)
         if self.request.GET:
             form = IndicadoresForm(self.request.GET, veterinarios=veterinarios)
         else:
@@ -113,7 +117,6 @@ class IndicadoresView(AdministradorRequeridoMixin, TemplateView):
         desde, hasta, veterinario = form.filtros()
         contexto.update(EstadisticasService.indicadores(desde, hasta, veterinario))
         contexto.update({'form': form, 'desde': desde, 'hasta': hasta, 'veterinario': veterinario})
-        # Gráficos: citas por estado (dona), por día (línea), por servicio e ingresos por veterinario (columnas)
         series = EstadisticasService.series_de_indicadores(desde, hasta, veterinario)
         contexto.update({
             'dona_estados': dona([(nombre, cantidad) for _, nombre, cantidad in contexto['por_estado']]),

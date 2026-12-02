@@ -2,6 +2,8 @@
 La historia clínica de una mascota en PDF, con el formato de Woof: franja naranja con el logo arriba, la ficha del
 paciente, el resumen, el carnet de vacunas y cada consulta con su receta; pie café con la página y la fecha.
 Se arma con ReportLab (platypus): bloques que se acomodan solos en las páginas.
+
+Los colores son los de la marca, los mismos del sitio.
 """
 from io import BytesIO
 from xml.sax.saxutils import escape
@@ -19,7 +21,6 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 
 from .historial import HistorialService
 
-# Los colores de la marca (los mismos del sitio)
 NARANJA = colors.HexColor('#ee9a35')
 NARANJA_SUAVE = colors.HexColor('#fdebd3')
 CAFE = colors.HexColor('#573f33')
@@ -85,8 +86,11 @@ class PaginaNumerada(canvas.Canvas):
         super().save()
 
     def dibujar_marco(self, total):
+        """
+        La cabecera (franja naranja con el logo y el nombre de la mascota) y el pie (franja café con la
+        clínica, la página y la fecha en que se generó).
+        """
         ancho, alto = A4
-        # Cabecera: franja naranja con el logo y el nombre de la mascota
         self.setFillColor(NARANJA)
         self.rect(0, alto - ALTO_CABECERA, ancho, ALTO_CABECERA, stroke=0, fill=1)
         logo = finders.find('img/logo-blanco.png')
@@ -98,7 +102,6 @@ class PaginaNumerada(canvas.Canvas):
         self.drawRightString(ancho - MARGEN, alto - 13 * mm, 'Historia clínica')
         self.setFont('Helvetica', 9)
         self.drawRightString(ancho - MARGEN, alto - 18.5 * mm, self.mascota or '')
-        # Pie: franja café con la clínica, la página y la fecha en que se generó
         self.setFillColor(CAFE)
         self.rect(0, 0, ancho, ALTO_PIE, stroke=0, fill=1)
         self.setFillColor(colors.HexColor('#f5e9df'))

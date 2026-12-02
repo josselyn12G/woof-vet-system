@@ -1,3 +1,8 @@
+"""
+Las reglas de la agenda: turnos libres, agendar, reprogramar, cancelar y cerrar una cita.
+
+Un turno se reserva con al menos ANTICIPACION_MINIMA (una hora): a las 08:20 ya no se ofrece el de las 09:00.
+"""
 from datetime import datetime, timedelta
 
 from django.contrib.auth import get_user_model
@@ -13,7 +18,6 @@ from .catalogo import ServicioService
 TURNO_OCUPADO = 'Ese horario ya no está disponible. Elige otra hora.'
 SERVICIO_INACTIVO = 'Ese servicio ya no se ofrece.'
 
-# Un turno se reserva con al menos esta anticipación (§2.1 paso d.1, RF-12): a las 08:20 ya no se ofrece el de 09:00
 ANTICIPACION_MINIMA = timedelta(hours=1)
 SIN_ANTICIPACION = 'Agenda con al menos 1 hora de anticipación.'
 
@@ -41,12 +45,16 @@ class AgendaService:
         Corta cada bloque de su horario en turnos del largo del servicio y quita los que empiezan
         antes de una hora desde ahora o se cruzan con una cita activa. Al reprogramar, excluir es la cita
         que se va a mover: su turno actual no cuenta como ocupado.
+
+        - Ocupan tiempo todas las citas de ese día menos las canceladas (y la que se reprograma).
+        - El turno debe caber completo dentro del bloque.
+        - Dos turnos se cruzan si uno empieza antes de que el otro termine, igual que en el horario.
+        - Si falta exactamente una hora, el turno todavía se ofrece.
         """
         duracion = timedelta(minutes=servicio.duracion_min)
         zona = timezone.get_current_timezone()
         desde = primer_inicio_permitido()
 
-        # Citas que ocupan tiempo ese día: todas menos las canceladas (y la que se reprograma)
         citas = Cita.objects.filter(veterinario=veterinario, inicio__date=fecha).exclude(estado=EstadoCita.CANCELADA)
         if excluir is not None:
             citas = citas.exclude(pk=excluir.pk)
@@ -56,12 +64,9 @@ class AgendaService:
         for bloque in HorarioVeterinario.objects.filter(veterinario=veterinario, fecha=fecha):
             inicio = timezone.make_aware(datetime.combine(fecha, bloque.hora_inicio), zona)
             limite = timezone.make_aware(datetime.combine(fecha, bloque.hora_fin), zona)
-            # El turno debe caber completo dentro del bloque
             while inicio + duracion <= limite:
                 fin = inicio + duracion
-                # Dos turnos se cruzan si uno empieza antes de que el otro termine (igual que en el horario)
                 cruzado = any(otra_inicio < fin and otra_fin > inicio for otra_inicio, otra_fin in ocupadas)
-                # >=: si falta exactamente una hora, el turno todavía se ofrece
                 if inicio >= desde and not cruzado:
                     espacios.append(inicio)
                 inicio = fin
@@ -83,7 +88,7 @@ class AgendaService:
 
     @staticmethod
     def veterinarios_que_atienden(servicio):
-        """Los veterinarios del servicio que se ofrecen al cliente: cuenta activa y verificados (§2.1 paso a)."""
+        """Los veterinarios del servicio que se ofrecen al cliente: cuenta activa y verificados."""
         return servicio.veterinarios.filter(VERIFICADO, is_active=True)
 
     @staticmethod
@@ -113,8 +118,10 @@ class AgendaService:
         """
         Crea la cita ya confirmada, o lanza ValidationError si el turno no es válido.
 
-        Todo pasa en una transacción con la fila del veterinario bloqueada: si dos clientes
-        piden el mismo turno a la vez, el segundo espera y luego ve que ya no está libre.
+        Todo pasa en una transacción con la fila del veterinario bloqueada (select_for_update): si dos clientes
+        piden el mismo turno a la vez, el segundo espera y luego ve que ya no está libre. Si aun así se cuela un
+        choque, la UniqueConstraint de la base lo atrapa y se avisa igual. El precio se copia del servicio: si
+        el servicio cambia de precio, esta cita no cambia.
         """
         if not servicio.activo:
             raise ValidationError(SERVICIO_INACTIVO)
@@ -126,7 +133,6 @@ class AgendaService:
             raise ValidationError(SIN_ANTICIPACION)
 
         with transaction.atomic():
-            # select_for_update: nadie más agenda con este veterinario hasta que termine la transacción
             get_user_model().objects.select_for_update().get(pk=veterinario.pk)
 
             fecha = timezone.localtime(inicio).date()
@@ -140,11 +146,10 @@ class AgendaService:
                     servicio=servicio,
                     inicio=inicio,
                     fin=inicio + timedelta(minutes=servicio.duracion_min),
-                    precio=servicio.precio,   # copia: si el servicio cambia de precio, esta cita no cambia
+                    precio=servicio.precio,
                     motivo=motivo,
                 )
             except IntegrityError:
-                # La UniqueConstraint de la base atrapó un choque que se coló: se avisa igual que arriba
                 raise ValidationError(TURNO_OCUPADO)
 
     @staticmethod
@@ -187,17 +192,21 @@ class AgendaService:
         Es una sola operación: dentro de una transacción, con el veterinario y la cita bloqueados, se revisa
         el turno nuevo y se actualizan el inicio y el fin de la MISMA fila (no se cancela una y se crea otra).
         Si algo falla, la transacción se deshace y la cita sigue en su hora de antes: nunca se pierde la reserva.
+
+        - Primero se bloquea el veterinario, como en agendar(), para que nadie más reserve con él; después la
+          propia cita, para que otra pestaña no pueda cancelarla ni moverla al mismo tiempo.
+        - Las reglas se revisan con la cita ya bloqueada, porque pudo cambiar desde que se abrió la página.
+        - Se conservan la mascota, el veterinario, el precio y el motivo; solo cambia la hora.
+        - Si la UniqueConstraint atrapa un choque que se coló, se hace ROLLBACK y la cita queda en su hora
+          anterior.
         """
         if nuevo_inicio < primer_inicio_permitido():
             raise ValidationError(SIN_ANTICIPACION)
 
         with transaction.atomic():
-            # Primero el veterinario, como en agendar(): nadie más reserva con él hasta que esto termine.
-            # Después la propia cita: otra pestaña no puede cancelarla ni moverla al mismo tiempo
             get_user_model().objects.select_for_update().get(pk=cita.veterinario_id)
             cita = Cita.objects.select_for_update().select_related('servicio', 'veterinario').get(pk=cita.pk)
 
-            # Las reglas se revisan con la cita ya bloqueada (pudo cambiar desde que se abrió la página)
             if not AgendaService.se_puede_reprogramar(cita):
                 raise ValidationError('Solo se puede reprogramar una cita confirmada que todavía no empieza.')
             if nuevo_inicio == cita.inicio:
@@ -212,13 +221,11 @@ class AgendaService:
                                                                        excluir=cita):
                 raise ValidationError(TURNO_OCUPADO)
 
-            # La misma fila: cambia la hora, se conservan la mascota, el veterinario, el precio y el motivo
             cita.inicio = nuevo_inicio
             cita.fin = nuevo_inicio + timedelta(minutes=cita.servicio.duracion_min)
             try:
                 cita.save(update_fields=['inicio', 'fin'])
             except IntegrityError:
-                # La UniqueConstraint atrapó un choque que se coló: ROLLBACK, la cita queda en su hora anterior
                 raise ValidationError(TURNO_OCUPADO)
         return cita
 

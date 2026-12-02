@@ -22,9 +22,10 @@ from .services import MascotaService
 class MascotasDelUsuarioMixin(LoginRequiredMixin):
     """Sin sesión redirige al login (?next=...). Con sesión, solo deja ver las mascotas propias:
     la de otro cliente no está en la consulta, así que get_object() responde 404.
-    "Mis mascotas" es del cliente: otro rol que llega aquí (un enlace viejo, un ?next=) vuelve a su panel."""
+    "Mis mascotas" es del cliente: otro rol que llega aquí (un enlace viejo, un ?next=) vuelve a su panel.
+    El login también revisa roles_permitidos antes de seguir un ?next=."""
     model = Mascota
-    roles_permitidos = (Roles.CLIENTE,)   # también lo revisa el login antes de seguir un ?next=
+    roles_permitidos = (Roles.CLIENTE,)
 
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated and request.user.rol not in self.roles_permitidos:
@@ -45,7 +46,10 @@ class MascotaVisiblePorRolMixin(LoginRequiredMixin):
 
 
 class FormularioMascotaMixin:
-    """El formulario recibe al dueño para no repetir nombres entre sus mascotas."""
+    """
+    El formulario recibe al dueño para no repetir nombres entre sus mascotas. La flecha y «Cancelar» vuelven
+    a la ficha al editar y a la lista al registrar.
+    """
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
@@ -53,7 +57,6 @@ class FormularioMascotaMixin:
         return kwargs
 
     def get_context_data(self, **kwargs):
-        # La flecha y "Cancelar": a la ficha al editar, a la lista al registrar
         kwargs['volver'] = (reverse('mascotas:detalle', kwargs={'pk': self.object.pk}) if self.object
                             else reverse('mascotas:lista'))
         return super().get_context_data(**kwargs)
@@ -68,6 +71,7 @@ class MascotaGestionadaMixin(SuperadminRequeridoMixin):
 
 
 class FormularioGestionMixin(MascotaGestionadaMixin, SuccessMessageMixin):
+    """Crear o editar la ficha de cualquier mascota; al guardar vuelve a esa ficha en la gestión."""
     form_class = MascotaGestionForm
     template_name = 'mascotas/gestion/formulario.html'
 
@@ -81,5 +85,6 @@ class FormularioGestionMixin(MascotaGestionadaMixin, SuccessMessageMixin):
 
 
 class CatalogoFormularioMixin(SuperadminRequeridoMixin, SuccessMessageMixin):
+    """Los formularios de especies y razas; al guardar vuelven al catálogo."""
     template_name = 'mascotas/gestion/catalogo_formulario.html'
     success_url = reverse_lazy('mascotas:especies')

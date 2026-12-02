@@ -98,7 +98,7 @@ class PrescripcionTests(HistorialBaseTests):
         return Prescripcion(**valores)
 
     def test_calcula_cuantas_tomas_salen(self):
-        # Como en el prototipo: cada 12 h por 7 días son 14 tomas; cada 8 h por 5 días, 15
+        """Cada 12 h por 7 días son 14 tomas; cada 8 h por 5 días, 15."""
         self.assertEqual(self.receta().tomas, 14)
         self.assertEqual(self.receta(frecuencia_horas=8, duracion_dias=5).tomas, 15)
 
@@ -114,17 +114,19 @@ class PrescripcionTests(HistorialBaseTests):
                          ['Amoxicilina 250 mg', 'Jarabe antitusivo'])
 
     def test_sabe_si_el_tratamiento_sigue_y_en_que_dia_va(self):
+        """Va en el día 3 de 7, así que el progreso es 43 %."""
         hace_dos_dias = timezone.now() - timedelta(days=2, hours=1)
         receta = self.receta(fecha_inicio=hace_dos_dias)
         self.assertTrue(receta.en_curso)
         self.assertEqual(receta.dia_actual, 3)
-        self.assertEqual(receta.progreso, 43)   # 3 de 7 días
+        self.assertEqual(receta.progreso, 43)
         self.assertEqual(receta.termina, hace_dos_dias + timedelta(days=7))
 
     def test_un_tratamiento_que_ya_paso_no_esta_en_curso(self):
+        """El día actual no pasa del último día del tratamiento."""
         receta = self.receta(fecha_inicio=timezone.now() - timedelta(days=8))
         self.assertFalse(receta.en_curso)
-        self.assertEqual(receta.dia_actual, 7)   # no pasa del último día
+        self.assertEqual(receta.dia_actual, 7)
 
 
 class VacunaTests(HistorialBaseTests):
@@ -223,7 +225,11 @@ class HistorialServiceTests(HistorialBaseTests):
 
 
 class RegistrarConsultaVistaTests(HistorialBaseTests):
-    """RF-20: el veterinario registra la consulta, la receta y las vacunas desde una cita atendida suya."""
+    """
+    El veterinario registra la consulta, la receta y las vacunas desde una cita atendida suya.
+
+    Las pruebas van en este orden: quién la abre, guardar, editar y la agenda.
+    """
 
     def setUp(self):
         super().setUp()
@@ -248,14 +254,14 @@ class RegistrarConsultaVistaTests(HistorialBaseTests):
         valores.update(datos)
         return valores
 
-    # ---------- Quién la abre ----------
     def test_el_veterinario_de_la_cita_ve_el_formulario(self):
+        """Ofrece las vacunas de perro y no las de gato."""
         respuesta = self.client.get(self.url)
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, 'Registrar consulta')
         self.assertContains(respuesta, 'Milo')
-        self.assertContains(respuesta, 'Rabia')            # vacunas de perro
-        self.assertNotContains(respuesta, 'Triple felina')  # y no las de gato
+        self.assertContains(respuesta, 'Rabia')
+        self.assertNotContains(respuesta, 'Triple felina')
 
     def test_otro_veterinario_recibe_404(self):
         self.client.force_login(crear_veterinario('mario'))
@@ -278,7 +284,6 @@ class RegistrarConsultaVistaTests(HistorialBaseTests):
             self.assertIn(reverse('citas:agenda'), respuesta.url)
         self.assertFalse(Consulta.objects.exists())
 
-    # ---------- Guardar ----------
     def test_guarda_la_consulta_con_su_receta_y_sus_vacunas(self):
         respuesta = self.client.post(self.url, self.datos(
             recetas=[self.receta(), self.receta(medicamento='Jarabe', dosis='5 ml', frecuencia_horas='8',
@@ -330,8 +335,8 @@ class RegistrarConsultaVistaTests(HistorialBaseTests):
         self.assertRedirects(respuesta, f"{reverse('citas:agenda')}?fecha={fecha.isoformat()}",
                              fetch_redirect_response=False)
 
-    # ---------- Editar ----------
     def test_si_ya_tiene_consulta_se_edita_la_misma(self):
+        """Editar actualiza la misma consulta y una línea marcada para borrar se quita de la receta."""
         self.client.post(self.url, self.datos(recetas=[self.receta()]))
         consulta = Consulta.objects.get()
         receta = consulta.prescripciones.get()
@@ -347,9 +352,8 @@ class RegistrarConsultaVistaTests(HistorialBaseTests):
         self.assertEqual(Consulta.objects.count(), 1)
         consulta.refresh_from_db()
         self.assertEqual(consulta.diagnostico, 'Bronquitis, mejorando.')
-        self.assertFalse(consulta.prescripciones.exists())   # se quitó de la receta
+        self.assertFalse(consulta.prescripciones.exists())
 
-    # ---------- La agenda ----------
     def test_la_agenda_muestra_registrar_y_luego_ver_consulta(self):
         agenda = reverse('citas:agenda') + f'?fecha={timezone.localtime(self.cita.inicio).date().isoformat()}'
         self.assertContains(self.client.get(agenda), 'Registrar consulta')
@@ -379,6 +383,7 @@ class HistoriaClinicaVistaTests(HistorialBaseTests):
         self.url = reverse('mascotas:historial', args=[self.milo.pk])
 
     def test_el_cliente_ve_la_historia_de_su_mascota(self):
+        """La flecha de volver lleva a la ficha de su mascota."""
         self.client.force_login(self.cliente)
         respuesta = self.client.get(self.url)
         self.assertEqual(respuesta.status_code, 200)
@@ -388,14 +393,14 @@ class HistoriaClinicaVistaTests(HistorialBaseTests):
         self.assertContains(respuesta, 'Amoxicilina 250 mg')
         self.assertContains(respuesta, '14 tomas')
         self.assertContains(respuesta, 'Rabia')
-        self.assertContains(respuesta, reverse('mascotas:detalle', args=[self.milo.pk]))   # volver a su mascota
+        self.assertContains(respuesta, reverse('mascotas:detalle', args=[self.milo.pk]))
 
     def test_el_cliente_recibe_404_con_la_mascota_de_otro(self):
         self.client.force_login(crear_usuario('carlos'))
         self.assertEqual(self.client.get(self.url).status_code, 404)
 
     def test_el_veterinario_ve_la_historia(self):
-        # Cualquier veterinario, no solo el que la atendió: es el mismo alcance de Pacientes
+        """Cualquier veterinario, no solo el que la atendió: es el mismo alcance de Pacientes."""
         self.client.force_login(crear_veterinario('mario'))
         respuesta = self.client.get(self.url)
         self.assertEqual(respuesta.status_code, 200)
@@ -416,11 +421,12 @@ class HistoriaClinicaVistaTests(HistorialBaseTests):
                              fetch_redirect_response=False)
 
     def test_sin_consultas_muestra_el_estado_vacio(self):
+        """No mezcla la consulta de Milo."""
         luna = crear_mascota(self.cliente, nombre='Luna')
         self.client.force_login(self.cliente)
         respuesta = self.client.get(reverse('mascotas:historial', args=[luna.pk]))
         self.assertContains(respuesta, 'Aún no hay consultas registradas')
-        self.assertNotContains(respuesta, 'Traqueobronquitis leve.')   # no mezcla la de Milo
+        self.assertNotContains(respuesta, 'Traqueobronquitis leve.')
 
     def test_las_tres_entradas_enlazan_a_la_historia(self):
         """El detalle de la mascota (cliente), Pacientes (veterinario) y la gestión (administrador)."""
@@ -441,16 +447,21 @@ class HistoriaClinicaVistaTests(HistorialBaseTests):
         self.assertContains(respuesta, 'Día 1 de 7')
 
     def test_un_tratamiento_terminado_no_sale_como_en_curso(self):
+        """El medicamento sigue en la receta de su consulta."""
         Prescripcion.objects.update(fecha_inicio=timezone.now() - timedelta(days=10))
         self.client.force_login(self.cliente)
         respuesta = self.client.get(self.url)
         self.assertNotContains(respuesta, 'Tratamiento en curso')
         self.assertContains(respuesta, 'Terminado')
-        self.assertContains(respuesta, 'Amoxicilina 250 mg')   # sigue en la receta de su consulta
+        self.assertContains(respuesta, 'Amoxicilina 250 mg')
 
 
 class CatalogoVacunasTests(HistorialBaseTests):
-    """El administrador crea, edita y desactiva las vacunas que el veterinario puede registrar."""
+    """
+    El administrador crea, edita y desactiva las vacunas que el veterinario puede registrar.
+
+    Las pruebas van en este orden: quién entra, crear y editar, y desactivar.
+    """
 
     def setUp(self):
         super().setUp()
@@ -464,14 +475,14 @@ class CatalogoVacunasTests(HistorialBaseTests):
         valores.update(cambios)
         return valores
 
-    # ---------- Quién entra ----------
     def test_el_administrador_y_el_superadministrador_ven_el_catalogo(self):
+        """La lista trae las vacunas que carga la migración, como Rabia."""
         for usuario in (self.admin, crear_usuario('jefa', rol=Roles.SUPERADMIN)):
             with self.subTest(rol=usuario.rol):
                 self.client.force_login(usuario)
                 respuesta = self.client.get(self.url)
                 self.assertEqual(respuesta.status_code, 200)
-                self.assertContains(respuesta, 'Rabia')   # de las vacunas que carga la migración
+                self.assertContains(respuesta, 'Rabia')
 
     def test_el_veterinario_y_el_cliente_reciben_403(self):
         for usuario in (self.veterinario, self.cliente):
@@ -485,7 +496,6 @@ class CatalogoVacunasTests(HistorialBaseTests):
         self.assertRedirects(self.client.get(self.url), f"{reverse('cuentas:login')}?next={self.url}",
                              fetch_redirect_response=False)
 
-    # ---------- Crear y editar ----------
     def test_crea_una_vacuna(self):
         respuesta = self.client.post(reverse('historial:vacuna_crear'), self.datos())
         self.assertRedirects(respuesta, self.url)
@@ -517,11 +527,11 @@ class CatalogoVacunasTests(HistorialBaseTests):
         rabia.refresh_from_db()
         self.assertEqual(rabia.refuerzo_cada_dias, 730)
 
-    # ---------- Desactivar ----------
     def test_desactivar_y_volver_a_activar(self):
+        """El cambio de estado es solo por POST: un GET responde 405."""
         rabia = self.rabia_perro()
         url = reverse('historial:vacuna_estado', args=[rabia.pk])
-        self.assertEqual(self.client.get(url).status_code, 405)   # solo POST
+        self.assertEqual(self.client.get(url).status_code, 405)
         self.client.post(url)
         rabia.refresh_from_db()
         self.assertFalse(rabia.activa)
@@ -578,12 +588,17 @@ class ClienteConRecetasBase(HistorialBaseTests):
 
 
 class HistoriaDelClienteTests(ClienteConRecetasBase):
-    """Menú del cliente: Historia clínica y Mis recetas por mascota; y la historia en PDF."""
+    """
+    Menú del cliente: Historia clínica y Mis recetas por mascota; y la historia en PDF.
 
-    # ---------- Historia clínica ----------
+    Las pruebas van en este orden: historia clínica, Mis recetas, el tratamiento (detalle de una consulta), el
+    tablero y el PDF.
+    """
+
     def test_la_historia_muestra_la_primera_mascota_y_sus_consultas(self):
+        """Las mascotas van por nombre: Luna va antes que Milo."""
         respuesta = self.client.get(reverse('historial:mi_historia'))
-        self.assertEqual(respuesta.context['mascota'], self.luna)   # por nombre: Luna va antes que Milo
+        self.assertEqual(respuesta.context['mascota'], self.luna)
         respuesta = self.client.get(reverse('historial:mi_historia'), {'mascota': self.milo.pk})
         self.assertEqual(respuesta.context['mascota'], self.milo)
         self.assertContains(respuesta, 'Traqueobronquitis leve.')
@@ -611,8 +626,11 @@ class HistoriaDelClienteTests(ClienteConRecetasBase):
         self.assertContains(respuesta, reverse('historial:mi_historia'))
         self.assertContains(respuesta, reverse('historial:mis_recetas'))
 
-    # ---------- Mis recetas ----------
     def test_mis_recetas_agrupa_por_consulta_con_su_estado(self):
+        """
+        Las cifras cuentan todos los tratamientos, también el terminado; si no, con todo terminado saldrían
+        en cero. Con 1 de 10 días marcado, el cumplimiento es 10 %.
+        """
         respuesta = self.client.get(reverse('historial:mis_recetas'))
         (tratamiento,) = respuesta.context['tratamientos']
         self.assertEqual(tratamiento['consulta'], self.consulta_milo)
@@ -621,10 +639,9 @@ class HistoriaDelClienteTests(ClienteConRecetasBase):
         self.assertEqual(estados, {'Amoxicilina 250 mg': True, 'Jarabe antitusivo': False})
         self.assertEqual(respuesta.context['en_curso'], 1)
         self.assertEqual(respuesta.context['pendientes_hoy'], 1)
-        # Las cifras cuentan todos los tratamientos, también el terminado (si no, con todo terminado salen en cero)
         self.assertEqual(respuesta.context['total_medicamentos'], 2)
         TomaDia.objects.create(prescripcion=self.terminada, dia=timezone.localtime(self.terminada.fecha_inicio).date())
-        self.assertEqual(self.client.get(reverse('historial:mis_recetas')).context['cumplimiento'], 10)   # 1 de 10 días
+        self.assertEqual(self.client.get(reverse('historial:mis_recetas')).context['cumplimiento'], 10)
         self.assertEqual([receta for _, receta in respuesta.context['hoy']], [self.en_curso])
         self.assertContains(respuesta, 'En curso')
         self.assertContains(respuesta, 'Control de dosis de hoy')
@@ -639,13 +656,13 @@ class HistoriaDelClienteTests(ClienteConRecetasBase):
         self.client.force_login(crear_usuario('luis'))
         self.assertEqual(self.client.get(reverse('historial:mis_recetas')).context['tratamientos'], [])
 
-    # ---------- Tratamiento (detalle de una consulta) ----------
     def test_el_tratamiento_muestra_cada_medicamento_y_la_siguiente_dosis(self):
+        """La receta terminada ya no tiene siguiente dosis."""
         respuesta = self.client.get(reverse('historial:tratamiento', args=[self.consulta_milo.pk]))
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, 'Amoxicilina 250 mg')
         self.assertContains(respuesta, 'Jarabe antitusivo')
-        self.assertContains(respuesta, 'Siguiente dosis', count=1)   # la terminada ya no tiene
+        self.assertContains(respuesta, 'Siguiente dosis', count=1)
         self.assertContains(respuesta, f'id="receta-{self.en_curso.pk}"')
 
     def test_el_tratamiento_de_otro_cliente_o_sin_receta_responde_404(self):
@@ -666,7 +683,6 @@ class HistoriaDelClienteTests(ClienteConRecetasBase):
                          inicio + timedelta(hours=12))
         self.assertIsNone(TratamientoService.siguiente_toma(self.en_curso, inicio + timedelta(days=7)))
 
-    # ---------- Tablero ----------
     def test_el_tablero_trae_el_peso_y_la_proxima_vacuna(self):
         datos = HistorialService.de_la_mascota(self.milo)
         tablero = HistorialService.tablero(self.milo, datos['consultas'])
@@ -675,7 +691,6 @@ class HistoriaDelClienteTests(ClienteConRecetasBase):
         self.assertEqual(tablero['proxima_vacuna']['dias'], 364)
         self.assertEqual((tablero['al_dia'], tablero['total_recetas'], tablero['recetas_en_curso']), (1, 2, 1))
 
-    # ---------- PDF ----------
     def test_el_dueno_descarga_la_historia_en_pdf(self):
         respuesta = self.client.get(reverse('mascotas:historial_pdf', args=[self.milo.pk]))
         self.assertEqual(respuesta.status_code, 200)
@@ -761,6 +776,7 @@ class HistoriaTableroTests(ClienteConRecetasBase):
     """La historia nueva (tarjeta de la mascota, línea de tiempo por mes, peso): la misma para todos los roles."""
 
     def test_la_linea_de_tiempo_junta_consultas_recetas_y_vacunas_por_mes(self):
+        """Lo más nuevo va arriba."""
         consultas = HistorialService.de_la_mascota(self.milo)['consultas']
         carnet = CarnetService.carnet(self.milo)
         meses = HistorialService.historial_medico(consultas, carnet)
@@ -769,7 +785,7 @@ class HistoriaTableroTests(ClienteConRecetasBase):
         for mes, registros in meses:
             self.assertEqual(mes.day, 1)
             cuandos = [registro['cuando'] for registro in registros]
-            self.assertEqual(cuandos, sorted(cuandos, reverse=True))   # lo más nuevo arriba
+            self.assertEqual(cuandos, sorted(cuandos, reverse=True))
 
     def test_la_receta_en_curso_lleva_su_insignia(self):
         consultas = HistorialService.de_la_mascota(self.milo)['consultas']
@@ -778,15 +794,16 @@ class HistoriaTableroTests(ClienteConRecetasBase):
         self.assertEqual(insignias, {'Amoxicilina 250 mg': 'En curso', 'Jarabe antitusivo': 'Terminado'})
 
     def test_el_grafico_de_peso_con_uno_y_varios_registros(self):
+        """Con un registro, la línea es plana de borde a borde; con varios, si pesa más, el punto sube."""
         hoy = timezone.now()
         self.assertIsNone(grafico_de_peso([]))
         uno = grafico_de_peso([{'fecha': hoy, 'peso': Decimal('12.5')}])
         self.assertEqual(len(uno['puntos']), 1)
-        self.assertEqual(uno['ultimo']['x'], uno['ancho'] - 14)   # línea plana de borde a borde
+        self.assertEqual(uno['ultimo']['x'], uno['ancho'] - 14)
         varios = grafico_de_peso([{'fecha': hoy, 'peso': Decimal('10')},
                                                    {'fecha': hoy, 'peso': Decimal('12')}])
         primero, ultimo = varios['puntos']
-        self.assertGreater(primero['y'], ultimo['y'])   # pesa más: el punto sube
+        self.assertGreater(primero['y'], ultimo['y'])
 
     def test_el_svg_no_usa_comas_decimales(self):
         respuesta = self.client.get(reverse('historial:mi_historia'), {'mascota': self.milo.pk})
@@ -843,10 +860,11 @@ class GuardarDiasAlCerrarTests(ClienteConRecetasBase):
                                 {'dia': [d.isoformat() for d in dias]}, **extra)
 
     def test_deja_marcados_exactamente_esos_dias(self):
+        """Ayer se desmarcó en el pop-up y hoy se marcó: queda solo hoy."""
         hoy = timezone.localdate()
         ayer = hoy - timedelta(days=1)
         TomaDia.objects.create(prescripcion=self.en_curso, dia=ayer)
-        respuesta = self.guardar(hoy)                      # ayer se desmarcó en el pop-up, hoy se marcó
+        respuesta = self.guardar(hoy)
         self.assertEqual(respuesta.json(), {'marcados': 1, 'dias': 7})
         self.assertEqual(list(TomaDia.objects.filter(prescripcion=self.en_curso).values_list('dia', flat=True)), [hoy])
         self.guardar(ayer, hoy)
@@ -878,9 +896,10 @@ class PaginasDelVeterinarioTests(HistorialBaseTests):
     """Consultas médicas y Vacunación (menú del veterinario): solo el veterinario, con sus cifras y listas."""
 
     def test_consultas_muestra_las_citas_por_registrar_y_las_registradas(self):
+        """La cita atendida de ayer, sin consulta, queda por registrar."""
         self.client.force_login(self.veterinario)
         respuesta = self.client.get(reverse('historial:consultas_veterinario'))
-        self.assertEqual(respuesta.context['cifras']['por_registrar'], 1)   # la cita atendida de ayer, sin consulta
+        self.assertEqual(respuesta.context['cifras']['por_registrar'], 1)
         self.assertContains(respuesta, reverse('historial:consulta', args=[self.cita.pk]))
         self.consulta().save()
         respuesta = self.client.get(reverse('historial:consultas_veterinario'))
@@ -888,6 +907,10 @@ class PaginasDelVeterinarioTests(HistorialBaseTests):
         self.assertEqual(len(respuesta.context['registradas']), 1)
 
     def test_vacunacion_separa_refuerzos_vencidos_y_proximos(self):
+        """
+        Al aplicar el refuerzo, la dosis vieja deja de contar y el nuevo refuerzo queda lejos (más de 30
+        días).
+        """
         hoy = timezone.localdate()
         rabia = self.rabia_perro()
         VacunaAplicada.objects.create(mascota=self.milo, vacuna=rabia, veterinario=self.veterinario,
@@ -895,7 +918,6 @@ class PaginasDelVeterinarioTests(HistorialBaseTests):
         self.client.force_login(self.veterinario)
         respuesta = self.client.get(reverse('historial:vacunacion_veterinario'))
         self.assertEqual(respuesta.context['cifras']['vencidos'], 1)
-        # Al aplicar el refuerzo, la dosis vieja deja de contar y el nuevo refuerzo queda lejos (más de 30 días)
         VacunaAplicada.objects.create(mascota=self.milo, vacuna=rabia, veterinario=self.veterinario,
                                       fecha_aplicacion=hoy, proxima_dosis=hoy + timedelta(days=365))
         respuesta = self.client.get(reverse('historial:vacunacion_veterinario'))

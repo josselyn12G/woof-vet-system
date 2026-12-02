@@ -1,3 +1,5 @@
+from importlib import import_module
+
 from django.apps import AppConfig
 
 
@@ -6,4 +8,5 @@ class MascotasConfig(AppConfig):
     name = 'mascotas'
 
     def ready(self):
-        from . import signals  # noqa: F401 (conecta los observadores que limpian el caché)
+        """Conecta los observadores que limpian el caché del catálogo de especies y razas."""
+        import_module(f'{self.name}.signals')
