@@ -35,7 +35,7 @@ class PanelTests(TestCase):
                 self.assertRedirects(respuesta, reverse(destino))
 
     def test_periodo_inventado_vuelve_al_de_siempre(self):
-        # ?periodo= viene de la URL: un valor que no existe no rompe la página, usa el período por defecto
+        """?periodo= viene de la URL: un valor que no existe no rompe la página, usa el período por defecto."""
         self.client.force_login(usuario_con_rol('jefa', Roles.ADMINISTRADOR, 1))
         respuesta = self.client.get(reverse('panel:inicio_administrador'), {'periodo': 'nada'})
         self.assertEqual(respuesta.context['periodo'], 'mes')
@@ -45,7 +45,7 @@ class PanelTests(TestCase):
         self.assertEqual(respuesta.context['periodo'], '7d')
 
     def test_variacion_no_inventa_porcentajes(self):
-        # Sin datos del período anterior no hay porcentaje que calcular
+        """Sin datos del período anterior no hay porcentaje que calcular."""
         self.assertEqual(variacion(0, 0), {'texto': '—', 'tipo': 'neutro'})
         self.assertEqual(variacion(3, 0), {'texto': '+3 nuevas', 'tipo': 'nuevo'})
         self.assertEqual(variacion(15, 10), {'texto': '50,0%', 'tipo': 'sube'})
@@ -56,7 +56,10 @@ class CargarDemoTests(TestCase):
     """python manage.py cargar_demo: los datos del ejemplo del Documento de Análisis, relativos a hoy."""
 
     def cargar(self, confirmar=True):
-        # La base de pruebas se borra al terminar: se confirma para que también corra sobre PostgreSQL (CI)
+        """
+        Corre el comando y devuelve lo que imprimió. La base de pruebas se borra al terminar, así que se confirma
+        para que también corra sobre PostgreSQL en el CI.
+        """
         salida = StringIO()
         call_command('cargar_demo', stdout=salida, confirmar=confirmar)
         return salida.getvalue()
@@ -70,8 +73,9 @@ class CargarDemoTests(TestCase):
         self.assertEqual(manana, ['09:00', '10:30', '11:00', '11:30', '12:30'])
 
     def test_trae_historia_clinica_calificaciones_y_un_veterinario_sin_verificar(self):
+        """Las 5 consultas son las visitas atendidas de las dos semanas pasadas."""
         self.cargar()
-        self.assertEqual(Consulta.objects.count(), 5)   # las 5 visitas atendidas de las dos semanas pasadas
+        self.assertEqual(Consulta.objects.count(), 5)
         self.assertEqual(Prescripcion.objects.count(), 3)
         self.assertEqual(VacunaAplicada.objects.count(), 3)
         self.assertEqual(Calificacion.objects.count(), 4)
@@ -107,16 +111,21 @@ class DemoDeAtencionTests(TestCase):
         self.mascotas = [crear_mascota(self.ana, nombre='Jasper'), crear_mascota(self.ana, nombre='Lila', especie='gato')]
 
     def test_la_primera_cita_ya_empezo_y_se_puede_marcar_como_atendida(self):
+        """El paso 2 del recorrido (marcarla como atendida) funciona y la demo se puede volver a correr."""
         from citas.models import Cita, EstadoCita
         from panel.services.demo import DemoAtencionService
         citas = DemoAtencionService.preparar(self.veterinario, self.mascotas)
         self.assertEqual(len(citas), 3)
         self.assertLessEqual(citas[0].inicio, timezone.now())
-        AgendaService.registrar_resultado(citas[0], EstadoCita.ATENDIDA)   # el paso 2 del recorrido funciona
-        DemoAtencionService.preparar(self.veterinario, self.mascotas)       # se puede volver a correr
+        AgendaService.registrar_resultado(citas[0], EstadoCita.ATENDIDA)
+        DemoAtencionService.preparar(self.veterinario, self.mascotas)
         self.assertEqual(Cita.objects.filter(veterinario=self.veterinario, estado=EstadoCita.CONFIRMADA).count(), 3)
 
     def test_llena_el_horario_con_atendidas_antes_y_confirmadas_despues(self):
+        """
+        Hoy queda libre para el flujo. Al correrlo otra vez crea las mismas citas, sin repetir, y una que ya
+        tiene consulta no se borra.
+        """
         from citas.models import Cita, EstadoCita, HorarioVeterinario
         from panel.services.demo import DemoAtencionService
         creadas = DemoAtencionService.llenar_semana(self.veterinario, self.mascotas)
@@ -124,10 +133,9 @@ class DemoDeAtencionTests(TestCase):
         self.assertGreater(creadas, 0)
         self.assertTrue(HorarioVeterinario.objects.filter(veterinario=self.veterinario, fecha__gt=hoy).exists())
         citas = Cita.objects.filter(veterinario=self.veterinario)
-        self.assertFalse(citas.filter(inicio__date=hoy).exists())                   # hoy queda para el flujo
+        self.assertFalse(citas.filter(inicio__date=hoy).exists())
         self.assertFalse(citas.filter(inicio__date__lt=hoy).exclude(estado=EstadoCita.ATENDIDA).exists())
         self.assertFalse(citas.filter(inicio__date__gt=hoy).exclude(estado=EstadoCita.CONFIRMADA).exists())
-        # Otra vez: las mismas citas, sin repetir; una que ya tiene consulta no se borra
         pasada = citas.filter(inicio__date__lt=hoy).first()
         if pasada:
             Consulta.objects.create(cita=pasada, mascota=pasada.mascota, veterinario=self.veterinario,
@@ -141,8 +149,9 @@ class DemoDeAtencionTests(TestCase):
                 call_command('preparar_demo_atencion', stdout=StringIO())
 
     def test_el_comando_imprime_el_recorrido(self):
+        """Se pasa confirmar=True porque en PostgreSQL el comando lo pide."""
         salida = StringIO()
-        call_command('preparar_demo_atencion', confirmar=True, stdout=salida)   # en PostgreSQL lo pide
+        call_command('preparar_demo_atencion', confirmar=True, stdout=salida)
         self.assertIn('Registrar consulta', salida.getvalue())
 
 
@@ -150,13 +159,14 @@ class GraficosTests(TestCase):
     """Los datos de las donas y las columnas (compartido/graficos.py) y que Inicio e Indicadores los dibujen."""
 
     def test_la_dona_reparte_el_anillo_en_porcentajes(self):
+        """La primera parte empieza arriba y la segunda arranca donde terminó la primera."""
         from compartido.graficos import dona
         datos = dona([('Atendidas', 3), ('Canceladas', 1)])
         self.assertEqual(datos['total'], 4)
         primera, segunda = datos['segmentos']
         self.assertEqual((primera['porcentaje'], segunda['porcentaje']), (75, 25))
-        self.assertEqual(primera['desde'], 25)            # empieza arriba
-        self.assertEqual(segunda['desde'], -50)           # arranca donde terminó la primera
+        self.assertEqual(primera['desde'], 25)
+        self.assertEqual(segunda['desde'], -50)
         self.assertEqual(dona([])['segmentos'], [])
 
     def test_las_columnas_van_de_mayor_a_menor_y_la_mas_alta_llega_a_100(self):
@@ -177,10 +187,13 @@ class GraficosTests(TestCase):
 
 
 class PortadaPorRolTests(TestCase):
-    """PORTADA_POR_ROL reemplaza la cadena de if: cada rol que exista tiene que tener su portada."""
+    """
+    Cada rol que exista tiene que tener su portada en PORTADA_POR_ROL, y esa portada tiene que existir: un rol
+    nuevo sin portada hace fallar esta prueba.
+    """
 
     def test_cada_rol_tiene_su_portada(self):
         for rol in Roles.values:
             with self.subTest(rol=rol):
-                self.assertIn(rol, PORTADA_POR_ROL)   # un rol nuevo sin portada hace fallar esta prueba
-                reverse(PORTADA_POR_ROL[rol])          # y la portada tiene que existir
+                self.assertIn(rol, PORTADA_POR_ROL)
+                reverse(PORTADA_POR_ROL[rol])

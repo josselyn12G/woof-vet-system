@@ -1,11 +1,15 @@
-"""El catálogo de especies y razas: vive en la base y lo edita el superadministrador."""
+"""
+El catálogo de especies y razas: vive en la base y lo edita el superadministrador.
+
+- ESTILOS_DE_ESPECIE: las especies con estilo propio en el CSS (foto-mascota--gato...); las demás usan el de
+  «otro».
+- RAZA_MESTIZO: la raza de quien no tiene una definida (todas las especies de mamíferos la traen).
+"""
 from django.db import models
 from django.db.models import Case, Value, When
 from django.db.models.functions import Lower
 
-# Especies con estilo propio en el CSS (foto-mascota--gato...); las demás usan el de "otro"
 ESTILOS_DE_ESPECIE = ('perro', 'gato')
-# La raza de quien no tiene una definida (todas las especies con mamíferos la traen)
 RAZA_MESTIZO = 'Mestizo'
 
 
@@ -13,13 +17,16 @@ class Especie(models.Model):
     """
     Una especie que atiende la clínica (perro, gato, conejo...). Vive en la base, no en el código:
     el superadministrador agrega las que falten. La lista inicial la carga una migración.
+
+    - plural: «Peces», «Hámsters», para los filtros y las cifras.
+    - codigo: identificador fijo para las URLs (?especie=gato) y las clases del CSS.
+    - activa: una especie desactivada ya no se ofrece al registrar, pero las mascotas que la tienen la
+      conservan.
     """
     nombre = models.CharField(max_length=40, unique=True)
-    plural = models.CharField(max_length=40)   # "Peces", "Hámsters": para los filtros y las cifras
-    # Identificador fijo para las URLs (?especie=gato) y las clases del CSS
+    plural = models.CharField(max_length=40)
     codigo = models.SlugField(max_length=30, unique=True)
     orden = models.PositiveSmallIntegerField(default=50, help_text='Las de número menor salen primero.')
-    # Una especie desactivada ya no se ofrece al registrar, pero las mascotas que la tienen la conservan
     activa = models.BooleanField(default=True)
 
     class Meta:
@@ -37,6 +44,8 @@ class Especie(models.Model):
 
 
 class RazaQuerySet(models.QuerySet):
+    """Consultas de razas que se reutilizan en formularios y listas."""
+
     def mestizo_primero(self):
         """Por especie y, dentro de cada una, Mestizo arriba de todo (es la más elegida) y el resto por nombre."""
         return self.order_by(

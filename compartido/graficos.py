@@ -10,14 +10,17 @@ solo dibuja. Colores en tonos de naranja y el marrón de la marca, sin degradado
 
 Están en compartido porque los usan panel, citas e historial: son presentación, no reglas del negocio, y así
 ninguna app tiene que importar de panel (que está arriba de todas).
-"""
 
-# Del más fuerte al más suave; el marrón y el gris cierran para los últimos
+COLORES va del más fuerte al más suave; el marrón y el gris cierran para los últimos.
+"""
 COLORES = ['#ee9a35', '#c26a12', '#f7c27a', '#7a3c0a', '#fbd9a8', '#3b2a22', '#d6d6db']
 
 
 def dona(partes):
-    """partes: [(etiqueta, valor)] → {total, segmentos: [{etiqueta, valor, porcentaje, color, largo, desde}]}."""
+    """
+    partes: [(etiqueta, valor)] → {total, segmentos: [{etiqueta, valor, porcentaje, color, largo, desde}]}.
+    El trazo empieza arriba (offset 25) y cada parte arranca donde terminó la anterior.
+    """
     total = sum(valor for _, valor in partes)
     segmentos = []
     acumulado = 0
@@ -26,7 +29,6 @@ def dona(partes):
         segmentos.append({
             'etiqueta': etiqueta, 'valor': valor, 'porcentaje': round(porcentaje),
             'color': COLORES[i % len(COLORES)],
-            # El trazo empieza arriba (offset 25) y cada parte arranca donde terminó la anterior
             'largo': round(porcentaje, 2), 'desde': round(25 - acumulado, 2),
         })
         acumulado += porcentaje
@@ -44,20 +46,25 @@ def columnas(partes):
 
 
 def grafico_de_linea(fechas, valores, ancho=1000, alto=210):
-    """Arma en el servidor el SVG del gráfico de citas por día: la línea, el área, las guías y las etiquetas."""
+    """
+    Arma en el servidor el SVG del gráfico de citas por día: la línea, el área, las guías y las etiquetas.
+    Con 0 citas el eje igual llega a 4 (así se ve la línea en 0), y el eje muestra unas 6 o 7 fechas para no
+    amontonarlas.
+    """
     izquierda, derecha, arriba, abajo = 44, 16, 16, 34
-    maximo = max(4, max(valores))                       # con 0 citas, el eje igual llega a 4 (se ve la línea en 0)
+    maximo = max(4, max(valores))
     paso_x = (ancho - izquierda - derecha) / max(len(valores) - 1, 1)
     alto_util = alto - arriba - abajo
 
     def punto(i, valor):
+        """Las coordenadas (x, y) del valor i dentro del área útil."""
         return izquierda + i * paso_x, arriba + alto_util * (1 - valor / maximo)
 
     puntos = [punto(i, valor) for i, valor in enumerate(valores)]
     linea = 'M ' + ' L '.join(f'{x:.1f} {y:.1f}' for x, y in puntos)
     area = f'{linea} L {puntos[-1][0]:.1f} {arriba + alto_util:.1f} L {puntos[0][0]:.1f} {arriba + alto_util:.1f} Z'
     guias = [{'y': round(arriba + alto_util * (1 - n / 4), 1), 'texto': round(maximo * n / 4)} for n in range(5)]
-    cada = max(1, round(len(fechas) / 6))              # unas 6 o 7 fechas en el eje, sin amontonarlas
+    cada = max(1, round(len(fechas) / 6))
     etiquetas = [
         {'x': round(punto(i, 0)[0], 1), 'fecha': fecha}
         for i, fecha in enumerate(fechas) if i % cada == 0 or i == len(fechas) - 1

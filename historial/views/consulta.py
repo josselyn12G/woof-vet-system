@@ -1,4 +1,4 @@
-"""RF-20: desde una cita atendida, el veterinario registra (o corrige) la consulta, la receta y las vacunas."""
+"""Desde una cita atendida, el veterinario registra (o corrige) la consulta, la receta y las vacunas."""
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse

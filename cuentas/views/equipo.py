@@ -40,13 +40,15 @@ class EquipoListView(SuperadminRequeridoMixin, BusquedaMixin, ListView):
 
 
 class EquipoCrearView(SuperadminRequeridoMixin, SuccessMessageMixin, CreateView):
-    """Crea la cuenta de un veterinario o de un administrador con una contraseña inicial."""
+    """
+    Crea la cuenta de un veterinario o de un administrador con una contraseña inicial. ?rol=administrador
+    (desde el botón «Nuevo administrador») deja elegido ese rol.
+    """
     form_class = PersonalCreacionForm
     template_name = 'cuentas/superadmin/persona_formulario.html'
     success_url = reverse_lazy('cuentas:equipo')
 
     def get_initial(self):
-        # ?rol=administrador desde el botón "Nuevo administrador"
         rol = self.request.GET.get('rol')
         return {'rol': rol} if rol in (Roles.VETERINARIO, Roles.ADMINISTRADOR) else {}
 
@@ -81,13 +83,15 @@ class EquipoContrasenaView(SuperadminRequeridoMixin, FormView):
 
     @cached_property
     def persona(self):
+        """La persona de la URL, solo si quien entra puede gestionarla (si no, 403)."""
         persona = get_object_or_404(UsuarioService.todas(), pk=self.kwargs['pk'])
         PoliticaDeCuentas.exigir_gestion(self.request.user, persona)
         return persona
 
     def get_form_kwargs(self):
+        """SetPasswordForm recibe a quién se le cambia la contraseña."""
         kwargs = super().get_form_kwargs()
-        kwargs['user'] = self.persona   # SetPasswordForm recibe a quién se le cambia la contraseña
+        kwargs['user'] = self.persona
         return kwargs
 
     def get_context_data(self, **kwargs):

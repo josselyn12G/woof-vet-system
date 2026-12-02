@@ -7,14 +7,19 @@ depende de notificaciones: se puede agregar otro oyente (por ejemplo, un SMS) si
 
 Se anuncian con anunciar_al_confirmar(): solo cuando la transacción termina bien, para que nadie reciba un
 aviso de un cambio que se deshizo.
+
+Cada señal se envía con sender=Cita y estos argumentos:
+
+- cita_agendada: cita.
+- cita_reprogramada: cita, inicio_anterior.
+- cita_cancelada: cita, cancelada_por, motivo.
 """
 from django.db import transaction
 from django.dispatch import Signal
 
-# Cada señal se envía con sender=Cita y estos argumentos:
-cita_agendada = Signal()       # cita
-cita_reprogramada = Signal()   # cita, inicio_anterior
-cita_cancelada = Signal()      # cita, cancelada_por, motivo
+cita_agendada = Signal()
+cita_reprogramada = Signal()
+cita_cancelada = Signal()
 
 
 def anunciar_al_confirmar(evento, cita, **datos):

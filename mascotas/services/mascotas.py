@@ -1,3 +1,9 @@
+"""
+Las mascotas: búsquedas, fichas, pacientes y qué mascotas ve cada rol.
+
+MASCOTAS_VISIBLES_POR_ROL aplica el principio abierto/cerrado: un rol nuevo se agrega en el diccionario, sin
+tocar visibles_para().
+"""
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -132,7 +138,6 @@ class MascotaService:
         return mascota.citas.select_related('servicio', 'veterinario').order_by('-inicio')
 
 
-# Qué mascotas ve cada rol (principio abierto/cerrado): un rol nuevo se agrega aquí, sin tocar visibles_para()
 MASCOTAS_VISIBLES_POR_ROL = {
     Roles.CLIENTE: lambda usuario: MascotaService.del_dueno(usuario).select_related('dueno'),
     Roles.VETERINARIO: lambda usuario: Mascota.objects.filter(dueno__rol=Roles.CLIENTE).select_related('dueno').con_foto(),

@@ -1,6 +1,8 @@
 """
 Las dos páginas clínicas del veterinario (menú lateral): Consultas médicas y Vacunación.
 Cada una trae cuatro cifras arriba y sus listas; todo se calcula aquí para que las vistas solo lo pasen.
+
+DIAS_PARA_REFUERZO: «Próximos refuerzos» muestra los que tocan en los próximos 30 días.
 """
 from datetime import timedelta
 
@@ -11,10 +13,11 @@ from citas.models import Cita, EstadoCita
 from cuentas.models import Roles
 from historial.models import Consulta, Prescripcion, VacunaAplicada
 
-DIAS_PARA_REFUERZO = 30   # "Próximos refuerzos": los que tocan en los próximos 30 días
+DIAS_PARA_REFUERZO = 30
 
 
 class ClinicaDelVeterinarioService:
+    """Los datos de Consultas médicas y Vacunación del veterinario."""
 
     @staticmethod
     def consultas(veterinario, hoy=None):
@@ -53,11 +56,11 @@ class ClinicaDelVeterinarioService:
         """
         Vacunación: las vacunas que aplicó y los refuerzos de los pacientes (la última dosis de cada vacuna):
         vencidos y los que tocan en los próximos 30 días. Cifras: aplicadas en el mes, próximos, vencidos y
-        pacientes que vacunó.
+        pacientes que vacunó. Si una mascota tiene una aplicación más nueva de la misma vacuna, la anterior ya
+        no cuenta como refuerzo.
         """
         hoy = hoy or timezone.localdate()
         inicio_mes = hoy.replace(day=1)
-        # La última dosis de cada vacuna por mascota: si hay una aplicación más nueva, esta ya no cuenta
         mas_nueva = VacunaAplicada.objects.filter(
             mascota=OuterRef('mascota'), vacuna=OuterRef('vacuna'), fecha_aplicacion__gt=OuterRef('fecha_aplicacion'),
         )

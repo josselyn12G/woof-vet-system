@@ -1,6 +1,10 @@
 """
 El carnet de vacunación de cada mascota: el estado de cada vacuna (al día, próxima, vencida, reforzada) y las
-vacunas que se le pueden aplicar. Salió de HistorialService (principio de responsabilidad única).
+vacunas que se le pueden aplicar.
+
+- DIAS_PARA_PROXIMA: una vacuna cuya próxima dosis cae dentro de estos días aparece como «próxima».
+- AL_DIA, PROXIMA, VENCIDA y REFORZADA: el estado de cada línea del carnet como (clave para el CSS, texto que
+  se muestra).
 """
 from datetime import timedelta
 
@@ -9,10 +13,8 @@ from django.utils import timezone
 
 from historial.models import Vacuna, VacunaAplicada
 
-# Una vacuna cuya próxima dosis cae dentro de estos días aparece como «próxima» en el carnet
 DIAS_PARA_PROXIMA = 30
 
-# Estado de cada línea del carnet: (clave para el CSS, texto que se muestra)
 AL_DIA = ('al_dia', 'Al día')
 PROXIMA = ('proxima', 'Próxima')
 VENCIDA = ('vencida', 'Vencida')
@@ -40,17 +42,18 @@ class CarnetService:
     @staticmethod
     def carnet(mascota, hoy=None):
         """
-        Las líneas del carnet de vacunación (HU-36), de la más reciente a la más antigua: vacuna, fecha, lote,
+        Las líneas del carnet de vacunación, de la más reciente a la más antigua: vacuna, fecha, lote,
         veterinario, próxima dosis y estado. También salen las vacunas que ya se desactivaron del catálogo.
 
         Solo la última dosis de cada vacuna lleva estado; las anteriores quedan como «reforzada»,
-        así una dosis vieja ya renovada no aparece como vencida.
+        así una dosis vieja ya renovada no aparece como vencida. Las líneas vienen de la más nueva a la más
+        vieja por el ordering del modelo.
         """
         lineas = list(
             VacunaAplicada.objects.filter(mascota=mascota).select_related('vacuna', 'veterinario')
         )
         ya_vistas = set()
-        for aplicada in lineas:   # vienen de la más nueva a la más vieja (ordering del modelo)
+        for aplicada in lineas:
             if aplicada.vacuna_id in ya_vistas:
                 aplicada.estado, aplicada.estado_texto = REFORZADA
             else:

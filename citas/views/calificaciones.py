@@ -1,4 +1,4 @@
-"""F7: el cliente califica la atención de una cita atendida (RF-21)."""
+"""El cliente califica la atención de una cita atendida."""
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect
@@ -16,7 +16,9 @@ NO_SE_PUEDE_CALIFICAR = 'Solo se puede calificar una cita atendida, y una sola v
 class CalificarCitaView(ClienteRequeridoMixin, CitaDelClienteMixin, FormView):
     """
     Estrellas y comentario de una cita de sus mascotas. Una cita de otro cliente responde 404;
-    una que todavía no se atendió o ya se calificó vuelve a Mis citas con un aviso.
+    una que todavía no se atendió o ya se calificó vuelve a Mis citas con un aviso. Si el service la rechaza al
+    guardar (por ejemplo, se calificó en otra pestaña mientras esta seguía abierta), el error sale en el
+    formulario.
     """
     form_class = CalificarCitaForm
     template_name = 'citas/calificar.html'
@@ -32,6 +34,7 @@ class CalificarCitaView(ClienteRequeridoMixin, CitaDelClienteMixin, FormView):
         return super().post(request, *args, **kwargs)
 
     def volver_con_aviso(self):
+        """Vuelve a Mis citas con el aviso de que esta cita no se puede calificar."""
         messages.error(self.request, NO_SE_PUEDE_CALIFICAR)
         return redirect('citas:mis_citas')
 
@@ -48,7 +51,6 @@ class CalificarCitaView(ClienteRequeridoMixin, CitaDelClienteMixin, FormView):
             CalificacionService.calificar(cita, self.request.user, form.cleaned_data['estrellas'],
                                           form.cleaned_data['comentario'])
         except ValidationError as error:
-            # Por ejemplo, se calificó en otra pestaña mientras esta seguía abierta
             form.add_error(None, error)
             return self.form_invalid(form)
         messages.success(self.request, f'¡Gracias! Tu opinión sobre la cita de {cita.mascota} quedó guardada.')

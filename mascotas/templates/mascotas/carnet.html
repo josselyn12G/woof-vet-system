@@ -14,7 +14,7 @@
 {% endblock %}
 
 {% block panel_contenido %}
-  {# Carnet de vacunación (HU-36). Al entrar se abre solo, como pop-up; al cerrarlo queda esta página mínima #}
+  {# Carnet de vacunación. Al entrar se abre solo, como pop-up; al cerrarlo queda esta página mínima #}
   <section class="carnet-pagina">
     <a class="boton-volver" href="{% url 'mascotas:detalle' mascota.pk %}" aria-label="Volver a la ficha de {{ mascota.nombre }}" title="Volver a la ficha de {{ mascota.nombre }}"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>
     <h1 class="carnet-pagina__titulo">Carnet de {{ mascota.nombre }}</h1>

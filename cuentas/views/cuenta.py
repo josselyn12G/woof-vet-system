@@ -1,5 +1,7 @@
-"""La cuenta de cada usuario: Mi cuenta (HU-22), cambiar la contraseña (HU-21), verificar el correo (HU-13)
-y los términos (HU-23). Recuperar la contraseña (HU-14) usa las vistas de Django (ver urls.py)."""
+"""
+La cuenta de cada usuario: Mi cuenta, cambiar la contraseña, verificar el correo y los términos. Recuperar la
+contraseña usa las vistas de Django (ver urls.py).
+"""
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import PasswordChangeView
@@ -14,13 +16,16 @@ from ..services import enviar_verificacion, verificar_correo
 
 
 class MiCuentaView(LoginRequiredMixin, UpdateView):
-    """Sus propios datos (cualquier rol). Si cambia el correo, queda sin verificar y se le envía el enlace."""
+    """
+    Sus propios datos (cualquier rol). Siempre es la cuenta de quien inició sesión: no hay id en la URL.
+    Si cambia el correo, queda sin verificar y se le envía el enlace.
+    """
     form_class = MiCuentaForm
     template_name = 'cuentas/mi_cuenta.html'
     success_url = reverse_lazy('cuentas:mi_cuenta')
 
     def get_object(self, queryset=None):
-        return self.request.user   # siempre la cuenta de quien inició sesión: no hay id en la URL
+        return self.request.user
 
     def form_valid(self, form):
         cambio_el_correo = form.cambio_el_correo()
@@ -67,4 +72,5 @@ class VerificarCorreoView(View):
 
 
 class TerminosView(TemplateView):
+    """Los términos y la política de tratamiento de datos (pública)."""
     template_name = 'cuentas/acceso/terminos.html'

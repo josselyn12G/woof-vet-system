@@ -14,7 +14,7 @@ from ..services import ServicioService
 
 
 class ServicioListView(AdministradorRequeridoMixin, ListView):
-    """Catálogo de servicios de la clínica (HU-25, RF-04): buscador y filtro por estado."""
+    """Catálogo de servicios de la clínica: buscador y filtro por estado."""
     template_name = 'citas/servicios/lista.html'
     context_object_name = 'servicios'
     paginate_by = 20
@@ -30,6 +30,7 @@ class ServicioListView(AdministradorRequeridoMixin, ListView):
 
 
 class ServicioCreateView(AdministradorRequeridoMixin, SuccessMessageMixin, CreateView):
+    """Agrega un servicio al catálogo."""
     model = Servicio
     form_class = ServicioForm
     template_name = 'citas/servicios/formulario.html'
@@ -38,6 +39,7 @@ class ServicioCreateView(AdministradorRequeridoMixin, SuccessMessageMixin, Creat
 
 
 class ServicioUpdateView(AdministradorRequeridoMixin, SuccessMessageMixin, UpdateView):
+    """Edita un servicio del catálogo y los veterinarios que lo atienden."""
     model = Servicio
     form_class = ServicioForm
     template_name = 'citas/servicios/formulario.html'
@@ -47,7 +49,7 @@ class ServicioUpdateView(AdministradorRequeridoMixin, SuccessMessageMixin, Updat
 
 
 class ServicioEstadoView(AdministradorRequeridoMixin, View):
-    """Activa o desactiva un servicio (RF-06). Solo POST: un enlace no debe cambiar datos."""
+    """Activa o desactiva un servicio. Solo POST: un enlace no debe cambiar datos."""
     http_method_names = ['post']
 
     def post(self, request, pk):

@@ -1,4 +1,9 @@
-"""Mi horario del veterinario (HU-26, RF-07 a RF-10) y las mismas pantallas para el superadministrador."""
+"""
+Mi horario del veterinario y las mismas pantallas para el superadministrador.
+
+Las vistas Gestion* son las del superadministrador en el horario de un veterinario (Horarios > el
+veterinario): reutilizan las de Mi horario y solo cambian de quién es el horario (HorarioGestionadoMixin).
+"""
 from django.contrib import messages
 from django.contrib.messages.views import SuccessMessageMixin
 from django.core.exceptions import ValidationError
@@ -15,20 +20,23 @@ from ..services.horarios import leer_fecha, semana_pedida
 
 
 class MiHorarioView(HorarioDelVeterinarioMixin, SuccessMessageMixin, CreateView):
-    """La semana en columnas (un día por columna), el formulario "Nuevo bloque" y los servicios que atiende."""
+    """
+    La semana en columnas (un día por columna), el formulario "Nuevo bloque" y los servicios que atiende.
+
+    El veterinario no va en el formulario (es el de la sesión o el de la URL): se pone en la instancia antes de
+    validar para revisar los cruces. ?fecha= llega desde el "+" de un día de la grilla; si no, la fecha sugerida
+    es hoy o el lunes de la semana elegida.
+    """
     form_class = HorarioForm
     template_name = 'citas/horario/semana.html'
     success_message = 'Se agregó el bloque del %(fecha)s de %(hora_inicio)s a %(hora_fin)s.'
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
-        # El veterinario no va en el formulario (es el de la sesión o el de la URL); va antes de validar
-        # para revisar los cruces
         kwargs['instance'] = HorarioVeterinario(veterinario=self.veterinario)
         return kwargs
 
     def get_initial(self):
-        # ?fecha= llega desde el "+" de un día de la grilla; si no, hoy o el lunes de la semana elegida
         lunes = semana_pedida(self.request.GET.get('semana'))
         return {'fecha': HorarioService.fecha_sugerida(lunes, leer_fecha(self.request.GET.get('fecha')))}
 
@@ -58,6 +66,10 @@ class MiHorarioView(HorarioDelVeterinarioMixin, SuccessMessageMixin, CreateView)
 
 
 class HorarioEditarView(HorarioDelVeterinarioMixin, SuccessMessageMixin, UpdateView):
+    """
+    Edita un bloque. Con errores, self.object trae la fecha que se escribió, así que «Cancelar» vuelve a la
+    semana guardada.
+    """
     form_class = HorarioForm
     template_name = 'citas/horario/editar.html'
     context_object_name = 'bloque'
@@ -65,7 +77,6 @@ class HorarioEditarView(HorarioDelVeterinarioMixin, SuccessMessageMixin, UpdateV
 
     def get_context_data(self, **kwargs):
         contexto = super().get_context_data(**kwargs)
-        # Con errores, self.object trae la fecha que se escribió: "Cancelar" vuelve a la semana guardada
         contexto['volver'] = self.url_semana(HorarioService.fecha_guardada(self.object))
         return contexto
 
@@ -75,7 +86,7 @@ class HorarioEditarView(HorarioDelVeterinarioMixin, SuccessMessageMixin, UpdateV
 
 class HorarioEliminarView(HorarioDelVeterinarioMixin, DeleteView):
     """Solo POST (el botón pide confirmación en el navegador). Un bloque con citas confirmadas no se quita:
-    se avisa y el bloque queda como estaba (RF-09)."""
+    se avisa y el bloque queda como estaba."""
     http_method_names = ['post']
 
     def form_valid(self, form):
@@ -89,7 +100,7 @@ class HorarioEliminarView(HorarioDelVeterinarioMixin, DeleteView):
 
 
 class CopiarSemanaView(HorarioDelVeterinarioMixin, View):
-    """Copia los bloques de la semana anterior en la semana elegida (HU-26). Se saltan los días que ya
+    """Copia los bloques de la semana anterior en la semana elegida. Se saltan los días que ya
     pasaron y los bloques que se cruzarían con otros que ya están cargados."""
     http_method_names = ['post']
 
@@ -127,22 +138,21 @@ class MisServiciosView(HorarioDelVeterinarioMixin, View):
         return redirect(destino)
 
 
-# El superadministrador, en el horario de un veterinario (Horarios > el veterinario)
 class GestionHorarioView(HorarioGestionadoMixin, MiHorarioView):
-    pass
+    """La semana del horario de un veterinario."""
 
 
 class GestionHorarioEditarView(HorarioGestionadoMixin, HorarioEditarView):
-    pass
+    """Edita un bloque del horario de un veterinario."""
 
 
 class GestionHorarioEliminarView(HorarioGestionadoMixin, HorarioEliminarView):
-    pass
+    """Quita un bloque del horario de un veterinario."""
 
 
 class GestionCopiarSemanaView(HorarioGestionadoMixin, CopiarSemanaView):
-    pass
+    """Copia la semana anterior en el horario de un veterinario."""
 
 
 class GestionServiciosVeterinarioView(HorarioGestionadoMixin, MisServiciosView):
-    pass
+    """Los servicios que atiende un veterinario."""

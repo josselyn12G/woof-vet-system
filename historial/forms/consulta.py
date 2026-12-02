@@ -1,4 +1,9 @@
-"""Registrar consulta (RF-20): los datos de la consulta, las líneas de la receta y las vacunas aplicadas."""
+"""
+Registrar consulta: los datos de la consulta, las líneas de la receta y las vacunas aplicadas.
+
+Los formsets empiezan con una fila vacía; el botón «Agregar» (consulta.js) suma más y las filas sin tocar se
+ignoran.
+"""
 from django import forms
 
 from ..models import Consulta, Prescripcion, VacunaAplicada
@@ -6,10 +11,12 @@ from ..services import CarnetService
 
 
 def area(filas, placeholder=''):
+    """Un área de texto con el estilo del panel."""
     return forms.Textarea(attrs={'rows': filas, 'class': 'control-panel', 'placeholder': placeholder})
 
 
 def texto(placeholder=''):
+    """Un campo de texto con el estilo del panel."""
     return forms.TextInput(attrs={'class': 'control-panel', 'placeholder': placeholder})
 
 
@@ -52,7 +59,8 @@ class PrescripcionForm(forms.ModelForm):
 class VacunaAplicadaForm(forms.ModelForm):
     """
     Una vacuna aplicada en la consulta. Solo se ofrecen las vacunas activas de la especie de la mascota
-    (y la que ya tenía, si se está editando). La mascota y el veterinario los pone la vista antes de validar.
+    (y la que ya tenía, si se está editando). La mascota y el veterinario los pone la vista antes de validar,
+    así clean() del modelo revisa que la vacuna sea de su especie.
     """
 
     class Meta:
@@ -65,7 +73,6 @@ class VacunaAplicadaForm(forms.ModelForm):
 
     def __init__(self, *args, mascota, veterinario, fecha, **kwargs):
         super().__init__(*args, **kwargs)
-        # Se ponen antes de validar: así clean() del modelo revisa que la vacuna sea de su especie
         self.instance.mascota = mascota
         self.instance.veterinario = veterinario
         if not self.instance.pk:
@@ -74,7 +81,6 @@ class VacunaAplicadaForm(forms.ModelForm):
         self.fields['vacuna'].empty_label = 'Elige una vacuna'
 
 
-# Una fila vacía para empezar; el botón "Agregar" (consulta.js) suma más. Las filas sin tocar se ignoran
 RecetaFormSet = forms.inlineformset_factory(
     Consulta, Prescripcion, form=PrescripcionForm, extra=1, can_delete=True,
 )

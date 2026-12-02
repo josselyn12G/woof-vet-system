@@ -20,13 +20,10 @@ from .mis_mascotas import (
 )
 
 __all__ = [
-    # mis_mascotas
     'MascotaListView', 'MascotaDetailView', 'MascotaCarnetView', 'MascotaCreateView', 'MascotaUpdateView',
     'MascotaDeleteView', 'FotoMascotaView',
-    # gestion
     'MascotaGestionListView', 'MascotaGestionDetailView', 'MascotaGestionCreateView', 'MascotaGestionUpdateView',
     'MascotaGestionDeleteView',
-    # catalogo
     'EspecieListView', 'EspecieCreateView', 'EspecieUpdateView', 'RazaCreateView', 'RazaUpdateView',
     'CatalogoEliminarView', 'EspecieEliminarView', 'RazaEliminarView',
 ]

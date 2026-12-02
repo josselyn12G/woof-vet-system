@@ -1,3 +1,9 @@
+"""
+Pruebas de cuentas: el usuario, el login en dos pasos, el registro, los roles, la gestión del equipo, la
+verificación del correo, recuperar la contraseña y Mi cuenta.
+
+SMTP_SEND es lo que se reemplaza para simular que Gmail se cae (inyección de falla).
+"""
 import re
 import time
 from datetime import timedelta
@@ -24,7 +30,6 @@ from .services.correo import bytes_del_logo, crear_correo, saludo
 from .services.doble_factor import MAX_INTENTOS_CODIGO
 
 
-# Lo que se reemplaza para simular que Gmail se cae (inyección de falla)
 SMTP_SEND = 'django.core.mail.EmailMultiAlternatives.send'
 
 
@@ -35,7 +40,11 @@ def ubicacion(provincia='Pichincha', ciudad='Quito'):
 
 
 def crear_usuario(**datos):
-    """Crea un usuario válido; cada prueba cambia solo el dato que le interesa."""
+    """
+    Crea un usuario válido; cada prueba cambia solo el dato que le interesa.
+
+    Usa create_user (y no Usuario(...).save()) para que la contraseña se guarde cifrada.
+    """
     valores = {
         'username': 'ana',
         'email': 'ana@woof.ec',
@@ -44,7 +53,6 @@ def crear_usuario(**datos):
         'cedula': '1710034065',
     }
     valores.update(datos)
-    # create_user (y no Usuario(...).save()) para que la contraseña se guarde cifrada.
     return Usuario.objects.create_user(**valores)
 
 
@@ -54,29 +62,31 @@ class UsuarioModelTests(TestCase):
         self.assertEqual(usuario.rol, Roles.CLIENTE)
 
     def test_contrasena_se_guarda_cifrada(self):
+        """
+        En la base no queda el texto original, sino un hash, pero Django sí puede comprobar si una
+        contraseña coincide con ese hash.
+        """
         usuario = crear_usuario()
-        # En la base no queda el texto original, sino un hash...
         self.assertNotEqual(usuario.password, 'Clave-segura-123')
-        # ...pero Django sí puede comprobar si una contraseña coincide con ese hash.
         self.assertTrue(usuario.check_password('Clave-segura-123'))
 
     def test_correo_es_unico(self):
+        """Otro username con el mismo correo: la base de datos lo rechaza por unique=True."""
         crear_usuario()
-        # Otro username, mismo correo: la base de datos lo rechaza por unique=True.
         with self.assertRaises(IntegrityError):
             crear_usuario(username='luis', cedula='0926687856')
 
     def test_telefono_debe_ser_internacional(self):
+        """full_clean() ejecuta los validadores de Django; save() no los ejecutaría."""
         usuario = crear_usuario()
         usuario.telefono = '0987654321'
-        # full_clean() ejecuta los validadores de Django; save() no los ejecutaría.
         with self.assertRaises(ValidationError) as error:
             usuario.full_clean()
         self.assertIn('telefono', error.exception.message_dict)
 
     def test_la_base_rechaza_un_rol_invalido(self):
+        """update() va directo a SQL sin pasar por Django: solo la CheckConstraint lo detiene."""
         crear_usuario()
-        # update() va directo a SQL sin pasar por Django: solo la CheckConstraint lo detiene.
         with self.assertRaises(IntegrityError):
             Usuario.objects.filter(username='ana').update(rol='superjefe')
 
@@ -103,12 +113,14 @@ class LoginTests(TestCase):
         self.assertTemplateUsed(respuesta, 'cuentas/login.html')
 
     def test_login_correcto_pide_el_codigo(self):
+        """
+        Con doble factor, la contraseña correcta todavía no inicia sesión: manda el código y pasa a
+        /verificar/. En las pruebas no se envían correos reales: quedan guardados en mail.outbox.
+        """
         respuesta = self.client.post(reverse('cuentas:login'), {'username': 'ana', 'password': 'Clave-segura-123'})
-        # Con doble factor, la contraseña correcta ya no inicia sesión: manda el código y pasa a /verificar/
         self.assertRedirects(respuesta, reverse('cuentas:verificar'))
         self.assertNotIn('_auth_user_id', self.client.session)
         self.assertEqual(self.client.session['pre_2fa_user'], self.usuario.pk)
-        # En las pruebas no se envían correos reales: quedan guardados en mail.outbox
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ['ana@woof.ec'])
 
@@ -142,10 +154,12 @@ class RegistroTests(TestCase):
         self.assertEqual(usuario.rol, Roles.CLIENTE)
 
     def test_registro_ignora_el_rol_enviado(self):
-        # Alguien modifica el formulario en el navegador para registrarse como administrador
+        """
+        Alguien modifica el formulario en el navegador para registrarse como administrador. "rol" no está
+        en los fields de RegistroForm, así que Django lo ignora y la cuenta queda como cliente.
+        """
         self.datos['rol'] = 'administrador'
         self.client.post(reverse('cuentas:registro'), self.datos)
-        # "rol" no está en los fields de RegistroForm: Django lo ignora y queda como cliente
         usuario = Usuario.objects.get(username='luis')
         self.assertEqual(usuario.rol, Roles.CLIENTE)
 
@@ -180,7 +194,7 @@ class UbicacionTests(TestCase):
         self.assertFalse(Usuario.objects.filter(username='luis').exists())
 
     def test_una_ciudad_de_otra_provincia_se_rechaza_sin_importar_el_js(self):
-        # POST armado a mano: provincia Pichincha con la ciudad Guayaquil (que es de Guayas)
+        """POST armado a mano: provincia Pichincha con la ciudad Guayaquil, que es de Guayas."""
         respuesta = self.registrar(provincia=ubicacion()['provincia'])
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, 'Elige una ciudad de la lista.')
@@ -193,6 +207,7 @@ class UbicacionTests(TestCase):
         self.assertFalse(Usuario.objects.filter(username='luis').exists())
 
     def test_el_service_revisa_que_encajen(self):
+        """La combinación correcta no lanza error."""
         quito = Ciudad.objects.get(nombre='Quito')
         guayas = Provincia.objects.get(nombre='Guayas')
         ecuador = Pais.objects.get(nombre='Ecuador')
@@ -201,14 +216,15 @@ class UbicacionTests(TestCase):
         peru = Pais.objects.create(nombre='Perú')
         with self.assertRaisesMessage(ValidationError, 'Guayas no es una provincia de Perú'):
             UbicacionService.validar(peru, guayas, quito)
-        UbicacionService.validar(ecuador, quito.provincia, quito)   # la combinación correcta no lanza error
+        UbicacionService.validar(ecuador, quito.provincia, quito)
 
     def test_el_registro_abre_con_ecuador_y_sus_provincias(self):
+        """Las ciudades quedan vacías hasta elegir provincia."""
         respuesta = self.client.get(reverse('cuentas:registro'))
         form = respuesta.context['form']
         self.assertEqual(form.initial['pais'], Pais.objects.get(nombre='Ecuador').pk)
         self.assertEqual(form.fields['provincia'].queryset.count(), 24)
-        self.assertEqual(form.fields['ciudad'].queryset.count(), 0)   # hasta elegir provincia
+        self.assertEqual(form.fields['ciudad'].queryset.count(), 0)
 
     def test_provincias_en_json(self):
         pais = Pais.objects.get(nombre='Ecuador').pk
@@ -235,8 +251,9 @@ class CedulaTests(TestCase):
     """La cédula es el dato sensible: se valida en el servidor (validar_cedula) y en la base (unique y CheckConstraint)."""
 
     def test_cedula_valida_pasa(self):
+        """Una cédula válida no lanza error."""
         for cedula in ('1710034065', '0926687856'):
-            validar_cedula(cedula)  # no lanza error
+            validar_cedula(cedula)
 
     def test_cedulas_invalidas_se_rechazan(self):
         casos = {
@@ -251,7 +268,7 @@ class CedulaTests(TestCase):
                 validar_cedula(cedula)
 
     def test_registro_rechaza_cedula_invalida_sin_importar_el_js(self):
-        # El POST llega directo al servidor, como si el JavaScript estuviera desactivado
+        """El POST llega directo al servidor, como si el JavaScript estuviera desactivado."""
         datos = {
             'username': 'luis', 'first_name': 'Luis', 'last_name': 'Pérez',
             'email': 'luis@woof.ec', 'telefono': '+593987654322', 'cedula': '1710034064',
@@ -263,13 +280,14 @@ class CedulaTests(TestCase):
         self.assertFalse(Usuario.objects.filter(username='luis').exists())
 
     def test_la_cedula_no_se_repite(self):
+        """El segundo usuario usa la misma cédula, 1710034065."""
         crear_usuario()
         with self.assertRaises(IntegrityError):
-            crear_usuario(username='luis', email='luis@woof.ec')  # misma cédula 1710034065
+            crear_usuario(username='luis', email='luis@woof.ec')
 
     def test_la_base_rechaza_una_cedula_sin_formato(self):
+        """update() va directo a SQL sin pasar por validar_cedula: solo la CheckConstraint lo detiene."""
         crear_usuario()
-        # update() va directo a SQL sin pasar por validar_cedula: solo la CheckConstraint lo detiene
         with self.assertRaises(IntegrityError):
             Usuario.objects.filter(username='ana').update(cedula='abc')
 
@@ -279,16 +297,19 @@ class DobleFactorTests(TestCase):
         self.usuario = crear_usuario()
 
     def test_si_el_correo_del_codigo_falla_el_login_avisa_en_vez_de_caerse(self):
-        # Inyección de falla, como en el video: Gmail no responde al mandar el código
+        """
+        Inyección de falla: Gmail no responde al mandar el código. La persona vuelve al login sin error
+        500, no entra sin el doble factor y no queda un login a medias.
+        """
         with patch(SMTP_SEND, side_effect=OSError('SMTP caído')), \
                 self.assertLogs('cuentas.services.doble_factor', level='ERROR'):
             respuesta = self.client.post(reverse('cuentas:login'),
                                          {'username': 'ana', 'password': 'Clave-segura-123'})
-        self.assertEqual(respuesta.status_code, 200)                 # vuelve al login, sin error 500
+        self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, 'No pudimos enviarte el código')
-        self.assertNotIn('_auth_user_id', self.client.session)       # no entró sin el doble factor
+        self.assertNotIn('_auth_user_id', self.client.session)
         for clave in ('pre_2fa_user', 'pre_2fa_next', 'codigo_2fa', 'codigo_2fa_vence'):
-            self.assertNotIn(clave, self.client.session)             # no queda un login a medias
+            self.assertNotIn(clave, self.client.session)
         self.assertRedirects(self.client.get(reverse('cuentas:verificar')), reverse('cuentas:login'))
 
     def test_cuando_gmail_vuelve_el_login_funciona_normal(self):
@@ -308,7 +329,7 @@ class DobleFactorTests(TestCase):
         return re.search(r'\d{6}', mail.outbox[-1].body).group()
 
     def test_verificar_sin_contrasena_redirige_al_login(self):
-        # Entrar directo a /verificar/ sin haber pasado la contraseña
+        """Entrar directo a /verificar/ sin haber pasado la contraseña."""
         respuesta = self.client.get(reverse('cuentas:verificar'))
         self.assertRedirects(respuesta, reverse('cuentas:login'))
 
@@ -319,12 +340,14 @@ class DobleFactorTests(TestCase):
         self.assertTemplateUsed(respuesta, 'cuentas/verificar.html')
 
     def test_codigo_correcto_inicia_sesion(self):
+        """
+        Sin ?next= va al panel, que a su vez lleva a la portada del rol (aquí, cliente). Los datos del
+        "login a medias" y el código se borran: no se pueden volver a usar.
+        """
         codigo = self.pasar_contrasena()
         respuesta = self.client.post(reverse('cuentas:verificar'), {'codigo': codigo})
-        # Sin ?next= va al panel, que a su vez lleva a la portada del rol (aquí, cliente)
         self.assertRedirects(respuesta, reverse('panel:panel'), target_status_code=302)
         self.assertEqual(self.client.session['_auth_user_id'], str(self.usuario.pk))
-        # Los datos del "login a medias" y el código se borran: no se pueden volver a usar
         for clave in ('pre_2fa_user', 'pre_2fa_next', 'codigo_2fa', 'codigo_2fa_vence'):
             self.assertNotIn(clave, self.client.session)
 
@@ -337,12 +360,12 @@ class DobleFactorTests(TestCase):
         self.assertNotIn('_auth_user_id', self.client.session)
 
     def test_despues_de_cinco_intentos_hay_que_volver_a_poner_la_contrasena(self):
+        """El sexto intento, aunque sea el código correcto, ya no sirve."""
         codigo = self.pasar_contrasena()
         incorrecto = '000000' if codigo != '000000' else '111111'
         for _ in range(MAX_INTENTOS_CODIGO):
             respuesta = self.client.post(reverse('cuentas:verificar'), {'codigo': incorrecto})
             self.assertContains(respuesta, 'El código es incorrecto o ya venció.')
-        # El sexto intento, aunque sea el código correcto, ya no sirve
         respuesta = self.client.post(reverse('cuentas:verificar'), {'codigo': codigo}, follow=True)
         self.assertRedirects(respuesta, reverse('cuentas:login'))
         self.assertContains(respuesta, 'Escribiste mal el código demasiadas veces')
@@ -350,16 +373,17 @@ class DobleFactorTests(TestCase):
         self.assertNotIn('pre_2fa_user', self.client.session)
 
     def test_un_codigo_nuevo_reinicia_los_intentos(self):
+        """Volver a poner la contraseña manda un código nuevo con los intentos en cero."""
         self.pasar_contrasena()
         for _ in range(MAX_INTENTOS_CODIGO):
             self.client.post(reverse('cuentas:verificar'), {'codigo': '999999'})
-        codigo = self.pasar_contrasena()   # vuelve a poner la contraseña: código nuevo, intentos en cero
+        codigo = self.pasar_contrasena()
         respuesta = self.client.post(reverse('cuentas:verificar'), {'codigo': codigo})
         self.assertRedirects(respuesta, reverse('panel:panel'), target_status_code=302)
 
     def test_codigo_vencido_vuelve_al_login(self):
+        """Se adelanta el vencimiento al pasado, en vez de esperar 5 minutos."""
         codigo = self.pasar_contrasena()
-        # Se adelanta el vencimiento al pasado, en vez de esperar 5 minutos
         sesion = self.client.session
         sesion['codigo_2fa_vence'] = time.time() - 1
         sesion.save()
@@ -369,7 +393,7 @@ class DobleFactorTests(TestCase):
         self.assertNotIn('pre_2fa_user', self.client.session)
 
     def test_cancelar_cierra_la_ventana_del_codigo(self):
-        # Pasa la contraseña, pulsa "Cancelar" (vuelve al login) y luego intenta abrir /verificar/
+        """Pasa la contraseña, pulsa "Cancelar" (vuelve al login) y luego intenta abrir /verificar/."""
         self.pasar_contrasena()
         self.client.get(reverse('cuentas:login'))
         self.assertNotIn('pre_2fa_user', self.client.session)
@@ -383,15 +407,12 @@ class DobleFactorTests(TestCase):
         self.assertNotIn('_auth_user_id', self.client.session)
 
     def test_vuelve_a_la_pagina_que_pedia(self):
-        # Si venía de una página protegida (?next=), al terminar vuelve ahí
+        """Si venía de una página protegida (?next=), al terminar vuelve ahí."""
         codigo = self.pasar_contrasena(siguiente=reverse('cuentas:registro'))
         respuesta = self.client.post(reverse('cuentas:verificar'), {'codigo': codigo})
         self.assertRedirects(respuesta, reverse('cuentas:registro'))
 
 
-# ---------------------------------------------------------------------------
-# Roles y panel: cada rol entra solo a lo suyo
-# ---------------------------------------------------------------------------
 def cedula_valida(numero):
     """Cédula válida de Pichincha (módulo 10) a partir de un número: distinta para cada usuario de prueba."""
     base = f'171{numero:06d}'
@@ -407,13 +428,16 @@ def usuario_con_rol(username, rol, numero):
 
 
 class AccesoPorRolTests(TestCase):
-    """RolRequeridoMixin: sin sesión manda al login; con sesión pero otro rol responde 403."""
+    """
+    RolRequeridoMixin: sin sesión manda al login; con sesión pero otro rol responde 403.
+
+    Cada rol entra solo a lo suyo; self.pantallas dice qué pantallas del panel puede abrir cada rol.
+    """
 
     def setUp(self):
         self.cliente = usuario_con_rol('ana', Roles.CLIENTE, 1)
         self.veterinario = usuario_con_rol('dra.paredes', Roles.VETERINARIO, 2)
         self.administrador = usuario_con_rol('jefa', Roles.ADMINISTRADOR, 3)
-        # Qué pantallas del panel puede abrir cada rol
         self.pantallas = {
             'panel:inicio_cliente': {Roles.CLIENTE},
             'panel:inicio_veterinario': {Roles.VETERINARIO},
@@ -438,6 +462,7 @@ class AccesoPorRolTests(TestCase):
                     self.assertEqual(respuesta.status_code, 200 if usuario.rol in roles else 403)
 
     def test_el_cliente_no_puede_editar_usuarios(self):
+        """El cliente no pudo darse el rol de administrador."""
         self.client.force_login(self.cliente)
         respuesta = self.client.post(
             reverse('cuentas:usuario_editar', args=[self.cliente.pk]),
@@ -445,7 +470,7 @@ class AccesoPorRolTests(TestCase):
         )
         self.assertEqual(respuesta.status_code, 403)
         self.cliente.refresh_from_db()
-        self.assertEqual(self.cliente.rol, Roles.CLIENTE)  # no pudo darse el rol de administrador
+        self.assertEqual(self.cliente.rol, Roles.CLIENTE)
 
 
 class GestionUsuariosTests(TestCase):
@@ -477,11 +502,12 @@ class GestionUsuariosTests(TestCase):
         self.assertEqual(self.cliente.rol, Roles.VETERINARIO)
 
     def test_rol_inventado_no_se_guarda(self):
+        """Vuelve a mostrar el formulario con el error."""
         respuesta = self.client.post(
             reverse('cuentas:usuario_editar', args=[self.cliente.pk]),
             {'rol': 'superheroe', 'is_active': 'on'},
         )
-        self.assertEqual(respuesta.status_code, 200)  # vuelve a mostrar el formulario con el error
+        self.assertEqual(respuesta.status_code, 200)
         self.cliente.refresh_from_db()
         self.assertEqual(self.cliente.rol, Roles.CLIENTE)
 
@@ -495,7 +521,7 @@ class GestionUsuariosTests(TestCase):
         self.assertEqual(self.administrador.rol, Roles.ADMINISTRADOR)
 
     def test_el_administrador_no_se_desactiva(self):
-        # Sin 'is_active' en el POST, la casilla llega desmarcada
+        """Sin 'is_active' en el POST, la casilla llega desmarcada."""
         respuesta = self.client.post(
             reverse('cuentas:usuario_editar', args=[self.administrador.pk]),
             {'rol': Roles.ADMINISTRADOR},
@@ -505,13 +531,14 @@ class GestionUsuariosTests(TestCase):
         self.assertTrue(self.administrador.is_active)
 
     def test_reporte_csv_sin_contrasenas(self):
+        """El hash de la contraseña nunca sale en el reporte."""
         respuesta = self.client.get(reverse('cuentas:reporte_usuarios'))
         self.assertEqual(respuesta['Content-Type'], 'text/csv; charset=utf-8')
         self.assertIn('attachment', respuesta['Content-Disposition'])
         contenido = respuesta.content.decode('utf-8-sig')
         self.assertTrue(contenido.startswith('Usuario,Nombre,Correo,Rol,Cédula'))
         self.assertIn(self.cliente.cedula, contenido)
-        self.assertNotIn(self.cliente.password, contenido)  # el hash de la contraseña nunca sale
+        self.assertNotIn(self.cliente.password, contenido)
 
 
 @override_settings(DOBLE_FACTOR=False)
@@ -531,9 +558,6 @@ class LoginSinDobleFactorTests(TestCase):
         self.assertNotIn('_auth_user_id', self.client.session)
 
 
-# ---------------------------------------------------------------------------
-# Superadministrador: gestiona al equipo (administradores y veterinarios)
-# ---------------------------------------------------------------------------
 def datos_de_personal(**cambios):
     datos = {
         'first_name': 'Mateo', 'last_name': 'Ruiz', 'username': 'mateo', 'email': 'mateo@woof.ec',
@@ -545,6 +569,7 @@ def datos_de_personal(**cambios):
 
 
 class SuperadminTests(TestCase):
+    """El superadministrador gestiona al equipo de la clínica (administradores y veterinarios)."""
     def setUp(self):
         self.superadmin = usuario_con_rol('sara', Roles.SUPERADMIN, 1)
         self.administrador = usuario_con_rol('jefa', Roles.ADMINISTRADOR, 2)
@@ -624,8 +649,9 @@ class SuperadminTests(TestCase):
         self.assertEqual(self.superadmin.rol, Roles.SUPERADMIN)
 
     def test_desactiva_y_reactiva_una_cuenta(self):
+        """El cambio de estado es solo por POST: un GET responde 405."""
         url = reverse('cuentas:equipo_estado', args=[self.veterinario.pk])
-        self.assertEqual(self.client.get(url).status_code, 405)   # solo POST
+        self.assertEqual(self.client.get(url).status_code, 405)
         self.client.post(url)
         self.veterinario.refresh_from_db()
         self.assertFalse(self.veterinario.is_active)
@@ -739,21 +765,23 @@ class ServiciosDeCuentasTests(TestCase):
         return peticion
 
     def test_iniciar_y_completar_el_login_en_dos_pasos(self):
+        """Iniciar envía el código al correo; completar devuelve a dónde ir y login() deja la sesión iniciada."""
         usuario = crear_usuario()
         peticion = self.peticion_con_sesion()
         iniciar_login_pendiente(peticion, usuario, '/mascotas/')
         self.assertEqual(peticion.session['pre_2fa_user'], usuario.pk)
-        self.assertEqual(len(mail.outbox), 1)                     # se envió el código al correo
+        self.assertEqual(len(mail.outbox), 1)
 
-        self.assertEqual(completar_login(peticion), '/mascotas/')  # devuelve a dónde ir
-        self.assertEqual(peticion.user, usuario)                   # login() dejó la sesión iniciada
+        self.assertEqual(completar_login(peticion), '/mascotas/')
+        self.assertEqual(peticion.user, usuario)
         self.assertNotIn('pre_2fa_user', peticion.session)
 
     def test_exigir_gestion(self):
+        """El administrador gestiona clientes."""
         administrador = usuario_con_rol('admin', Roles.ADMINISTRADOR, 1)
         superadmin = usuario_con_rol('jefa', Roles.SUPERADMIN, 2)
         cliente = usuario_con_rol('luis', Roles.CLIENTE, 3)
-        PoliticaDeCuentas.exigir_gestion(administrador, cliente)    # el administrador gestiona clientes
+        PoliticaDeCuentas.exigir_gestion(administrador, cliente)
         with self.assertRaises(PermissionDenied):
             PoliticaDeCuentas.exigir_gestion(administrador, superadmin)
 
@@ -762,6 +790,7 @@ class FabricaDeCorreosTests(TestCase):
     """crear_correo() arma todos los correos de Woof igual: texto, HTML, saludo y logo."""
 
     def test_arma_el_correo_con_las_dos_plantillas_y_el_logo(self):
+        """La fábrica solo arma el correo: enviarlo es decisión de quien lo pide."""
         usuario = crear_usuario(first_name='Ana')
         correo = crear_correo(usuario, 'Tu código de acceso a Woof', 'cuentas/correos/codigo',
                               {'codigo': '123456', 'minutos': 5})
@@ -770,7 +799,7 @@ class FabricaDeCorreosTests(TestCase):
         self.assertIn('123456', correo.body)
         self.assertEqual(correo.alternatives[0][1], 'text/html')
         self.assertIn('cid:logo-woof', correo.alternatives[0][0])
-        self.assertEqual(len(mail.outbox), 0)   # la fábrica solo lo arma: enviarlo es decisión de quien lo pide
+        self.assertEqual(len(mail.outbox), 0)
 
     def test_sin_nombre_saluda_con_el_usuario(self):
         self.assertEqual(saludo(crear_usuario()), 'ana')
@@ -796,9 +825,10 @@ class PerfilVeterinarioTests(TestCase):
         return reverse('cuentas:usuario_editar', args=[persona.pk])
 
     def test_un_veterinario_sin_perfil_no_esta_verificado(self):
+        """Abrir la página no crea ningún perfil."""
         respuesta = self.client.get(self.url(self.veterinario))
         self.assertFalse(respuesta.context['perfil_form'].initial.get('verificado', False))
-        self.assertFalse(PerfilVeterinario.objects.exists())   # abrir la página no crea nada
+        self.assertFalse(PerfilVeterinario.objects.exists())
 
     def test_la_cuenta_de_un_cliente_no_trae_perfil(self):
         self.assertIsNone(self.client.get(self.url(self.cliente)).context['perfil_form'])
@@ -897,7 +927,7 @@ def enlace_del_correo(correo):
 
 
 class TerminosTests(TestCase):
-    """HU-23: no se crea la cuenta sin aceptar los términos, y queda guardado cuándo se aceptaron."""
+    """No se crea la cuenta sin aceptar los términos, y queda guardado cuándo se aceptaron."""
 
     def setUp(self):
         self.datos = {
@@ -921,7 +951,7 @@ class TerminosTests(TestCase):
 
 
 class VerificarCorreoTests(TestCase):
-    """HU-13: al registrarse llega un enlace para verificar el correo; también lo verifica entrar con el código."""
+    """Al registrarse llega un enlace para verificar el correo; también lo verifica entrar con el código."""
 
     def registrar(self):
         datos = {
@@ -933,11 +963,12 @@ class VerificarCorreoTests(TestCase):
         return respuesta, Usuario.objects.get(username='luis')
 
     def test_al_registrarse_llega_el_enlace_y_el_correo_queda_sin_verificar(self):
+        """El aviso del enlace sale en el login."""
         respuesta, usuario = self.registrar()
         self.assertFalse(usuario.correo_verificado)
         self.assertEqual(mail.outbox[-1].subject, 'Verifica tu correo en Woof')
         self.assertEqual(mail.outbox[-1].to, ['luis@woof.ec'])
-        self.assertContains(respuesta, 'Te enviamos un enlace a luis@woof.ec')   # el aviso sale en el login
+        self.assertContains(respuesta, 'Te enviamos un enlace a luis@woof.ec')
 
     def test_el_enlace_verifica_el_correo(self):
         self.registrar()
@@ -969,12 +1000,15 @@ class VerificarCorreoTests(TestCase):
         self.assertTrue(usuario.correo_verificado)
 
     def test_una_cuenta_nueva_empieza_sin_verificar(self):
-        # Las cuentas de antes las marca verificadas la migración 0008; las nuevas esperan el enlace o el código
+        """
+        Las cuentas creadas antes de la verificación las marca verificadas la migración 0008; las nuevas
+        esperan el enlace o el código.
+        """
         self.assertFalse(crear_usuario().correo_verificado)
 
 
 class RecuperarContrasenaTests(TestCase):
-    """HU-14: un enlace por correo para crear una contraseña nueva; sirve una sola vez."""
+    """Un enlace por correo para crear una contraseña nueva; sirve una sola vez."""
 
     def setUp(self):
         self.usuario = crear_usuario()
@@ -991,23 +1025,25 @@ class RecuperarContrasenaTests(TestCase):
         self.assertIn('/contrasena/nueva/', mail.outbox[-1].body)
 
     def test_un_correo_que_no_existe_no_avisa_que_no_existe(self):
-        # Misma respuesta, pero sin correo: así nadie puede averiguar qué correos tienen cuenta
+        """Misma respuesta, pero sin correo: así nadie puede averiguar qué correos tienen cuenta."""
         self.assertRedirects(self.pedir_enlace('nadie@woof.ec'), reverse('cuentas:recuperar_enviado'))
         self.assertEqual(len(mail.outbox), 0)
 
     def test_si_el_correo_falla_no_se_cae_y_queda_en_el_registro(self):
-        from unittest.mock import patch   # aquí y no arriba: este PR no toca los imports del archivo
-        # Inyección de falla, como en el video: Gmail no responde al mandar el enlace
+        """
+        Inyección de falla: Gmail no responde al mandar el enlace. Sale la misma página que si hubiera
+        salido, sin error 500 ni pistas de qué correos tienen cuenta.
+        """
         with patch('django.core.mail.EmailMultiAlternatives.send', side_effect=OSError('SMTP caído')), \
                 self.assertLogs('cuentas.forms.acceso', level='ERROR'):
             respuesta = self.pedir_enlace()
-        # La misma página que si hubiera salido (ni error 500 ni pistas de qué correos tienen cuenta)
         self.assertRedirects(respuesta, reverse('cuentas:recuperar_enviado'))
 
     def test_con_el_enlace_se_crea_la_contrasena_nueva_y_sirve_una_sola_vez(self):
+        """Django cambia el token por "set-password" en la URL."""
         self.pedir_enlace()
         ruta = enlace_del_correo(mail.outbox[-1])
-        formulario = self.client.get(ruta, follow=True)   # Django cambia el token por "set-password" en la URL
+        formulario = self.client.get(ruta, follow=True)
         nueva = formulario.redirect_chain[-1][0] if formulario.redirect_chain else ruta
         respuesta = self.client.post(nueva, {'new_password1': 'Otra-clave-456', 'new_password2': 'Otra-clave-456'})
         self.assertRedirects(respuesta, reverse('cuentas:contrasena_lista'))
@@ -1017,7 +1053,7 @@ class RecuperarContrasenaTests(TestCase):
 
 
 class MiCuentaTests(TestCase):
-    """HU-22 (editar mis datos) y HU-21 (cambiar mi contraseña)."""
+    """Editar mis datos y cambiar mi contraseña."""
 
     def setUp(self):
         self.usuario = crear_usuario(first_name='Ana', correo_verificado=True)
@@ -1039,10 +1075,11 @@ class MiCuentaTests(TestCase):
         self.assertContains(self.client.get(reverse('citas:mis_citas')), self.url)
 
     def test_guarda_mis_datos_y_mi_ciudad(self):
+        """El correo no cambió, así que sigue verificado."""
         self.assertRedirects(self.client.post(self.url, self.datos()), self.url)
         self.usuario.refresh_from_db()
         self.assertEqual((self.usuario.first_name, self.usuario.ciudad.nombre), ('Ana María', 'Cuenca'))
-        self.assertTrue(self.usuario.correo_verificado)   # el correo no cambió
+        self.assertTrue(self.usuario.correo_verificado)
         self.assertEqual(len(mail.outbox), 0)
 
     def test_si_cambia_el_correo_queda_sin_verificar_y_llega_el_enlace(self):
@@ -1059,7 +1096,8 @@ class MiCuentaTests(TestCase):
         self.assertEqual(self.usuario.email, 'ana@woof.ec')
 
     def test_una_ciudad_de_otra_provincia_se_rechaza(self):
-        respuesta = self.client.post(self.url, self.datos(ciudad=ubicacion()['ciudad']))   # Quito con Azuay
+        """Quito con la provincia de Azuay."""
+        respuesta = self.client.post(self.url, self.datos(ciudad=ubicacion()['ciudad']))
         self.assertContains(respuesta, 'Elige una ciudad de la lista.')
 
     def test_no_cambia_la_cedula_ni_el_rol_aunque_se_envien(self):
@@ -1073,13 +1111,14 @@ class MiCuentaTests(TestCase):
         self.assertEqual(mail.outbox[-1].subject, 'Verifica tu correo en Woof')
 
     def test_cambiar_la_contrasena_mantiene_la_sesion(self):
+        """Después del cambio sigue con la sesión iniciada."""
         respuesta = self.client.post(reverse('cuentas:cambiar_contrasena'), {
             'old_password': 'Clave-segura-123', 'new_password1': 'Otra-clave-456', 'new_password2': 'Otra-clave-456',
         })
         self.assertRedirects(respuesta, self.url)
         self.usuario.refresh_from_db()
         self.assertTrue(self.usuario.check_password('Otra-clave-456'))
-        self.assertEqual(self.client.get(self.url).status_code, 200)   # sigue con la sesión iniciada
+        self.assertEqual(self.client.get(self.url).status_code, 200)
 
     def test_cambiar_la_contrasena_pide_la_actual(self):
         respuesta = self.client.post(reverse('cuentas:cambiar_contrasena'), {
@@ -1101,12 +1140,16 @@ class UbicacionEnCacheTests(TestCase):
         return self.client.get(reverse('cuentas:provincias'), {'pais': self.ecuador.pk}).json()['opciones']
 
     def test_el_segundo_pedido_no_consulta_la_base(self):
-        with self.assertNumQueries(2):   # fallo: arma el árbol (provincias y ciudades)
+        """
+        El primero falla en el caché y arma el árbol (provincias y ciudades); el segundo acierta y las
+        ciudades ya venían en el árbol.
+        """
+        with self.assertNumQueries(2):
             self.assertEqual(len(self.provincias()), 24)
-        with self.assertNumQueries(0):   # acierto
+        with self.assertNumQueries(0):
             self.assertEqual(len(self.provincias()), 24)
         provincia = ubicacion()['provincia']
-        with self.assertNumQueries(0):   # las ciudades ya venían en el árbol
+        with self.assertNumQueries(0):
             self.client.get(reverse('cuentas:ciudades'), {'provincia': provincia})
 
     def test_una_provincia_nueva_aparece_enseguida(self):

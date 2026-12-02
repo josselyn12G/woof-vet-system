@@ -25,7 +25,7 @@ class InicioView(TemplateView):
 
 
 class RegistroView(CreateView):
-    """Crea la cuenta del cliente y le envía el enlace para verificar su correo (HU-13)."""
+    """Crea la cuenta del cliente y le envía el enlace para verificar su correo."""
     form_class = RegistroForm
     template_name = 'cuentas/registro.html'
     success_url = reverse_lazy('cuentas:login')
@@ -41,37 +41,46 @@ class RegistroView(CreateView):
 
 
 class LoginDosPasosView(LoginView):
-    """Primer paso del login: valida usuario y contraseña, pero en vez de iniciar sesión envía un código al correo."""
+    """
+    Primer paso del login: valida usuario y contraseña, pero en vez de iniciar sesión envía un código al correo.
+
+    - Volver al login (por ejemplo, con «Cancelar») empieza de cero: se descarta el login a medias.
+    - Después de entrar se va a ?next= solo si esa página es del rol de quien entra; si no, a su panel.
+    - Con el doble factor apagado (en Render), LoginView inicia sesión directo.
+    - Si Gmail no responde, la persona vuelve al login con un aviso en vez de ver un error 500.
+    """
     template_name = 'cuentas/login.html'
 
     def get(self, request, *args, **kwargs):
-        # Volver al login (por ejemplo, con "Cancelar") empieza de cero: se descarta el login a medias
         cancelar_login_pendiente(request)
         return super().get(request, *args, **kwargs)
 
     def get_success_url(self):
-        # ?next= solo si esa página es del rol de quien entra; si no, a su panel
         usuario = getattr(self, 'usuario_que_entra', self.request.user)
         return PoliticaDeCuentas.destino_permitido(usuario, super().get_success_url())
 
     def form_valid(self, form):
         self.usuario_que_entra = form.get_user()
-        # Con el doble factor apagado (Render), LoginView inicia sesión directo y va a ?next= o al panel
         if not settings.DOBLE_FACTOR:
             return super().form_valid(form)
 
         if not iniciar_login_pendiente(self.request, self.usuario_que_entra, self.get_success_url()):
-            # Gmail no respondió: la persona vuelve al login con un aviso, no ve un error 500
             return self.render_to_response(self.get_context_data(form=form, codigo_no_enviado=CODIGO_NO_ENVIADO))
         return redirect('cuentas:verificar')
 
 
 class VerificarView(FormView):
+    """
+    Segundo paso del login: el código que llegó al correo.
+
+    Solo se entra si se acaba de pasar la contraseña y el código sigue vigente. El formulario valida el formato
+    (6 dígitos) y aquí se comprueba si el código es el correcto; si se agotaron los intentos o el código venció,
+    se vuelve al login con el aviso arriba.
+    """
     template_name = 'cuentas/verificar.html'
     form_class = VerificarCodigoForm
 
     def dispatch(self, request, *args, **kwargs):
-        # Solo se entra si se acaba de pasar la contraseña y el código sigue vigente (como LoginRequiredMixin en mascotas)
         if not hay_login_pendiente(request):
             cancelar_login_pendiente(request)
             return redirect('cuentas:login')
@@ -79,10 +88,8 @@ class VerificarView(FormView):
         return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
-        # El formulario ya validó el formato (6 dígitos); aquí se comprueba si el código es el correcto.
         if not verificar_codigo(self.request, form.cleaned_data['codigo']):
             if not hay_login_pendiente(self.request):
-                # Se agotaron los intentos (o venció): de vuelta al login, con el aviso arriba
                 messages.error(self.request, INTENTOS_AGOTADOS)
                 return redirect('cuentas:login')
             form.add_error('codigo', 'El código es incorrecto o ya venció.')

@@ -76,7 +76,7 @@
       </a>
     </div>
   {% else %}
-    {# Sin mascotas (HU-07): un solo bloque blanco; el gato se asoma por la derecha y al centro va el "+" #}
+    {# Sin mascotas: un solo bloque blanco; el gato se asoma por la derecha y al centro va el "+" #}
     <section class="mascotas-vacio" aria-labelledby="vacio-titulo">
       <img class="mascotas-vacio__gato" src="{% static 'img/gato-asomado.webp' %}" alt="" width="350" height="920">
       <a class="mascotas-vacio__mas" href="{% url 'mascotas:crear' %}" data-abrir-registro aria-label="Registrar mi primera mascota">

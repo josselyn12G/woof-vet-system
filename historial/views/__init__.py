@@ -1,7 +1,7 @@
 """
 Vistas de la historia clínica, separadas por tema como en citas/views.
 
-- consulta: registrar la consulta de una cita atendida (veterinario, RF-20).
+- consulta: registrar la consulta de una cita atendida (veterinario).
 - historia: ver la historia clínica de una mascota (cliente, veterinario y administrador) y su PDF.
 - vacunas: el catálogo de vacunas (administrador).
 - cliente: Historia clínica y Mis recetas del menú del cliente.

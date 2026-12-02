@@ -14,7 +14,8 @@ class DuenoOpcion(forms.ModelChoiceField):
 
 class MascotaGestionForm(MascotaForm):
     """La ficha de una mascota para el superadministrador: los mismos datos que llena el cliente y, además,
-    el dueño (solo cuentas de cliente; al editar también se acepta el dueño que ya tiene)."""
+    el dueño (solo cuentas de cliente; al editar también se acepta el dueño que ya tiene). No hay dueño fijo:
+    el nombre repetido se revisa en clean() con el dueño elegido."""
     dueno = DuenoOpcion(
         label='Dueño',
         queryset=MascotaService.duenos_posibles().none(),
@@ -27,7 +28,6 @@ class MascotaGestionForm(MascotaForm):
         fields = ['dueno'] + MascotaForm.Meta.fields
 
     def __init__(self, *args, **kwargs):
-        # Sin dueño fijo: el repetido se revisa en clean() con el dueño elegido
         super().__init__(*args, dueno=None, **kwargs)
         self.fields['dueno'].queryset = MascotaService.duenos_posibles(self.instance.dueno_id)
 

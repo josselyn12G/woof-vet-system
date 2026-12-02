@@ -6,6 +6,7 @@ from ..services.ubicacion import UbicacionService
 
 
 def id_valido(valor):
+    """El valor si parece un id (solo dígitos); si no, None."""
     return valor if str(valor or '').isdigit() else None
 
 
@@ -17,6 +18,10 @@ class UbicacionMixin:
     """
 
     def preparar_ubicacion(self, pais=None, provincia=None):
+        """
+        Agrega país y provincia justo antes de la ciudad. La ciudad es opcional en el modelo (por las cuentas
+        creadas antes de pedirla) pero obligatoria en el formulario.
+        """
         if self.is_bound:
             pais, provincia = self.data.get('pais'), self.data.get('provincia')
         else:
@@ -34,7 +39,6 @@ class UbicacionMixin:
                 error_messages={'required': 'Elige tu provincia.', 'invalid_choice': 'Elige una provincia de la lista.'},
             ),
         }
-        # País y provincia van justo antes de la ciudad
         ordenados = {}
         for nombre, campo in self.fields.items():
             if nombre == 'ciudad':
@@ -43,7 +47,7 @@ class UbicacionMixin:
         self.fields = ordenados
 
         ciudad = self.fields['ciudad']
-        ciudad.required = True   # opcional en el modelo (cuentas antiguas), obligatoria en el formulario
+        ciudad.required = True
         ciudad.empty_label = 'Elige tu ciudad'
         ciudad.error_messages.update({'required': 'Elige tu ciudad.', 'invalid_choice': 'Elige una ciudad de la lista.'})
         ciudad.queryset = UbicacionService.ciudades_de(id_valido(provincia))
@@ -51,11 +55,14 @@ class UbicacionMixin:
             self.fields[nombre].widget.attrs['data-ubicacion'] = nombre
 
     def validar_ubicacion(self, datos):
+        """
+        Revisa que país, provincia y ciudad encajen. El service dice en qué campo está el problema (provincia o
+        ciudad) y el error sale debajo de ese campo.
+        """
         pais, provincia, ciudad = datos.get('pais'), datos.get('provincia'), datos.get('ciudad')
         if pais and provincia and ciudad:
             try:
                 UbicacionService.validar(pais, provincia, ciudad)
             except ValidationError as error:
-                # El service dice en qué campo está el problema (provincia o ciudad): el error sale debajo de él
                 for campo, mensajes in error.message_dict.items():
                     self.add_error(campo, mensajes)

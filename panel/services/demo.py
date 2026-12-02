@@ -1,9 +1,22 @@
 """
-Datos de demostración para la defensa y para probar a mano: el ejemplo del Documento de Análisis.
+Datos de demostración para probar a mano: el ejemplo del Documento de Análisis.
 
-Todo es relativo a hoy, así la demo funciona cualquier día: el próximo día hábil la Dra. Paredes tiene la
-agenda de la Figura 1 (Luna, Kira, Simba y Toby cancelada), y las dos semanas anteriores tienen citas
-cerradas con consultas, recetas, vacunas y calificaciones para los indicadores y la historia clínica.
+Todo es relativo a hoy, así la demo funciona cualquier día: el próximo día hábil la Dra. Paredes tiene su
+agenda de ejemplo (Luna, Kira, Simba y Toby cancelada), y las dos semanas anteriores tienen citas cerradas con
+consultas, recetas, vacunas y calificaciones para los indicadores y la historia clínica.
+
+Las tablas de datos:
+
+- PERSONAS: (usuario, nombre, apellido, rol).
+- PERFILES: (usuario, especialidad, años de experiencia, verificado). Mora sigue sin verificar, así que no
+  aparece al agendar.
+- SERVICIOS: (nombre, duración, precio, activo, veterinarios).
+- MASCOTAS: (dueño, nombre, especie, raza, sexo, nacimiento, peso).
+- HORARIOS: los bloques de cada veterinario en los días hábiles, [(desde, hasta), ...].
+
+La demo del flujo de atención (DemoAtencionService) reconoce sus citas por el motivo: MOTIVOS_DEMO_ATENCION
+para las del día y MOTIVOS_DEMO_SEMANA para las de la semana llena. Al volver a correrla se borran las que
+siguen abiertas o no tienen consulta, y se vuelven a crear.
 """
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -20,7 +33,6 @@ from mascotas.models import Especie, Mascota, Raza
 
 CLAVE_DEMO = 'Woof-Demo-2026'
 
-# (usuario, nombre, apellido, rol)
 PERSONAS = [
     ('laura', 'Laura', 'Gómez', Roles.ADMINISTRADOR),
     ('paredes', 'Sofía', 'Paredes', Roles.VETERINARIO),
@@ -33,7 +45,6 @@ PERSONAS = [
     ('luis', 'Luis', 'Andrade', Roles.CLIENTE),
 ]
 
-# (usuario, especialidad, años de experiencia, verificado). Mora sigue sin verificar: no aparece al agendar
 PERFILES = [
     ('paredes', 'Medicina general', 9, True),
     ('leon', 'Dermatología', 6, True),
@@ -41,7 +52,6 @@ PERFILES = [
     ('mora', 'Medicina general', 1, False),
 ]
 
-# (nombre, duración, precio, activo, veterinarios), como el prototipo de la Figura 23
 SERVICIOS = [
     ('Consulta general', 30, '25.00', True, ['paredes', 'leon', 'ruiz', 'mora']),
     ('Vacunación', 20, '18.00', True, ['paredes', 'leon']),
@@ -52,7 +62,6 @@ SERVICIOS = [
     ('Nutrición', 40, '28.00', True, ['paredes']),
 ]
 
-# (dueño, nombre, especie, raza, sexo, nacimiento, peso)
 MASCOTAS = [
     ('ana', 'Milo', 'perro', 'Border Collie', 'M', date(2024, 3, 10), '12.80'),
     ('ana', 'Rocky', 'perro', 'Bóxer', 'M', date(2021, 7, 2), '28.40'),
@@ -62,7 +71,6 @@ MASCOTAS = [
     ('luis', 'Toby', 'perro', 'Beagle', 'M', date(2019, 11, 8), '11.50'),
 ]
 
-# Bloques de cada veterinario en los días hábiles: [(desde, hasta), ...]
 HORARIOS = {
     'paredes': [(time(9, 0), time(13, 0)), (time(15, 0), time(18, 0))],
     'leon': [(time(9, 0), time(13, 0))],
@@ -81,6 +89,7 @@ def cedula_valida(numero):
 
 
 def dias_habiles(desde, hasta):
+    """Los días de lunes a viernes entre las dos fechas, ambas incluidas."""
     dia = desde
     while dia <= hasta:
         if dia.weekday() < 5:
@@ -89,6 +98,7 @@ def dias_habiles(desde, hasta):
 
 
 def proximo_dia_habil(fecha):
+    """El primer día de lunes a viernes después de la fecha."""
     fecha += timedelta(days=1)
     while fecha.weekday() >= 5:
         fecha += timedelta(days=1)
@@ -96,9 +106,14 @@ def proximo_dia_habil(fecha):
 
 
 class DemoService:
+    """
+    Carga la demo completa. Los métodos con guion bajo arman cada parte: personas, servicios, mascotas,
+    horarios, la agenda de ejemplo y el historial.
+    """
 
     @staticmethod
     def ya_cargada():
+        """True si la demo ya está en la base (existe el usuario paredes)."""
         return get_user_model().objects.filter(username='paredes').exists()
 
     @staticmethod
@@ -120,11 +135,11 @@ class DemoService:
             'dia_figura': dia_figura,
         }
 
-    # ---------- Partes ----------
     @staticmethod
     def _personas():
+        """Las cuentas de la demo, en Quito (la carga la migración de Ecuador), y los perfiles de veterinario."""
         modelo = get_user_model()
-        quito = Ciudad.objects.filter(nombre='Quito').first()   # la carga la migración de Ecuador
+        quito = Ciudad.objects.filter(nombre='Quito').first()
         usuarios = {}
         for numero, (username, nombre, apellido, rol) in enumerate(PERSONAS, start=1):
             usuarios[username] = modelo.objects.create_user(
@@ -139,9 +154,9 @@ class DemoService:
 
     @staticmethod
     def _servicios(usuarios):
+        """Los servicios y quién los atiende. Si la clínica ya tiene un servicio, no se le cambia nada."""
         servicios = {}
         for nombre, duracion, precio, activo, veterinarios in SERVICIOS:
-            # get_or_create: si la clínica ya tiene ese servicio, no se le cambia nada
             servicio, _ = Servicio.objects.get_or_create(
                 nombre=nombre, defaults={'duracion_min': duracion, 'precio': Decimal(precio), 'activo': activo},
             )
@@ -151,6 +166,7 @@ class DemoService:
 
     @staticmethod
     def _mascotas(usuarios):
+        """Las mascotas de los clientes de la demo."""
         mascotas = {}
         for dueno, nombre, codigo, raza, sexo, nacimiento, peso in MASCOTAS:
             especie = Especie.objects.get(codigo=codigo)
@@ -163,6 +179,7 @@ class DemoService:
 
     @staticmethod
     def _horarios(usuarios, desde, hasta):
+        """Los bloques de cada veterinario en los días hábiles del rango."""
         HorarioVeterinario.objects.bulk_create([
             HorarioVeterinario(veterinario=usuarios[username], fecha=dia, hora_inicio=inicio, hora_fin=fin)
             for dia in dias_habiles(desde, hasta)
@@ -172,7 +189,7 @@ class DemoService:
 
     @staticmethod
     def _agenda_de_la_figura_1(usuarios, servicios, mascotas, dia):
-        """§2.1: ese día la Dra. Paredes tiene a Luna, Kira y Simba, y a Toby cancelado. Se agendan con
+        """Ese día la Dra. Paredes tiene a Luna, Kira y Simba, y a Toby cancelado. Se agendan con
         AgendaService, como lo haría el cliente, así pasan por las mismas reglas del Core."""
         paredes = usuarios['paredes']
         consulta, desparasitacion = servicios['Consulta general'], servicios['Desparasitación']
@@ -189,6 +206,10 @@ class DemoService:
         """
         Las dos semanas anteriores: citas atendidas (con consulta, receta, vacuna y calificación),
         una inasistencia y una cancelada, para la historia clínica, el carnet y los indicadores.
+
+        Cada visita es (días hábiles atrás, mascota, veterinario, servicio, hora, estado, diagnóstico, receta,
+        vacuna, estrellas). En el pasado no se puede agendar, así que cada cita se crea directo, ya cerrada,
+        como si se hubiera atendido.
         """
         paredes, leon = usuarios['paredes'], usuarios['leon']
         consulta, vacunacion = servicios['Consulta general'], servicios['Vacunación']
@@ -196,7 +217,6 @@ class DemoService:
         triple = Vacuna.objects.filter(nombre='Triple felina').first()
         pasados = list(dias_habiles(hoy - timedelta(days=14), hoy - timedelta(days=1)))
 
-        # (días hábiles atrás, mascota, veterinario, servicio, hora, estado, diagnóstico, receta, vacuna, estrellas)
         visitas = [
             (8, 'Milo', paredes, consulta, time(9, 0), EstadoCita.ATENDIDA, 'Traqueobronquitis leve. Sin fiebre.',
              [('Amoxicilina 250 mg', '1 tableta', 12, 7), ('Jarabe antitusivo', '5 ml', 8, 5)], None, 5),
@@ -213,7 +233,6 @@ class DemoService:
         for atras, nombre, veterinario, servicio, hora, estado, diagnostico, receta, vacuna, estrellas in visitas:
             dia = pasados[-atras] if len(pasados) >= atras else hoy - timedelta(days=atras)
             inicio = timezone.make_aware(datetime.combine(dia, hora))
-            # En el pasado no se puede agendar: se crea directo, ya cerrada (como si se hubiera atendido)
             cita = Cita.objects.create(
                 mascota=mascotas[nombre], veterinario=veterinario, servicio=servicio, inicio=inicio,
                 fin=inicio + timedelta(minutes=servicio.duracion_min), precio=servicio.precio, estado=estado,
@@ -237,10 +256,7 @@ class DemoService:
                                               'Muy amable y explicó cada paso del tratamiento.')
 
 
-# ---------- Demo del flujo de atención (para la defensa) ----------
-# Los motivos con que se reconocen las citas de esta demo: al volver a correrla se borran las que siguen abiertas
 MOTIVOS_DEMO_ATENCION = ('Vómitos desde ayer', 'Control de vacunas', 'Se rasca mucho la oreja')
-# Las de la semana llena (las que no tienen consulta se borran y se vuelven a crear)
 MOTIVOS_DEMO_SEMANA = ('Control anual', 'Revisión de la piel', 'Chequeo general', 'Vacuna de refuerzo', 'Cojea un poco')
 HORAS_DEMO_SEMANA = (time(9, 0), time(10, 0), time(11, 30), time(15, 0), time(16, 30))
 
@@ -257,7 +273,8 @@ class DemoAtencionService:
         """
         Horario lleno esta semana y la siguiente (lunes a viernes, 09:00–13:00 y 15:00–18:00; los días que ya
         tienen horario no se tocan) y citas en él: los días que ya pasaron, atendidas (quedan "por registrar");
-        los que vienen, confirmadas. Hoy no: ahí van las citas del flujo (preparar). Devuelve cuántas citas creó.
+        los que vienen, confirmadas. Hoy no: ahí van las citas del flujo (preparar). Cada día lleva de 3 a 5
+        citas. Devuelve cuántas citas creó.
         """
         ahora = timezone.localtime(ahora or timezone.now())
         hoy = ahora.date()
@@ -275,7 +292,7 @@ class DemoAtencionService:
                     HorarioVeterinario.objects.create(veterinario=veterinario, fecha=dia, hora_inicio=time(15, 0), hora_fin=time(18, 0))
                 if dia == hoy:
                     continue
-                for orden, hora in enumerate(HORAS_DEMO_SEMANA[: 3 + numero % 3]):   # 3 a 5 citas por día
+                for orden, hora in enumerate(HORAS_DEMO_SEMANA[: 3 + numero % 3]):
                     inicio = timezone.make_aware(datetime.combine(dia, hora))
                     if inicio in ocupadas:
                         continue
@@ -292,6 +309,12 @@ class DemoAtencionService:
 
     @staticmethod
     def preparar(veterinario, mascotas, ahora=None):
+        """
+        Las tres citas del flujo de hoy. La primera empezó hace 5 minutos (redondeado a 5), así ya se puede
+        marcar como atendida. Si una hora está ocupada se corre 5 minutos, porque la base admite una sola cita
+        activa por hora y veterinario. Su horario de hoy cubre las tres citas; si ya tenía un bloque que las
+        cubre, no se toca.
+        """
         ahora = timezone.localtime(ahora or timezone.now())
         hoy = ahora.date()
         servicios = {s.nombre: s for s in Servicio.objects.filter(activo=True)}
@@ -301,7 +324,6 @@ class DemoAtencionService:
         with transaction.atomic():
             Cita.objects.filter(veterinario=veterinario, estado=EstadoCita.CONFIRMADA,
                                 motivo__in=MOTIVOS_DEMO_ATENCION).delete()
-            # La primera empezó hace 5 minutos (redondeado a 5): ya se puede marcar como atendida
             minuto = ahora.minute - ahora.minute % 5
             primera = ahora.replace(minute=minuto, second=0, microsecond=0) - timedelta(minutes=5)
             plan = [
@@ -313,14 +335,13 @@ class DemoAtencionService:
                            .exclude(estado=EstadoCita.CANCELADA).values_list('inicio', flat=True))
             creadas = []
             for inicio, mascota, servicio, motivo in plan:
-                while inicio in ocupadas:          # la regla de la base: una cita activa por hora y veterinario
+                while inicio in ocupadas:
                     inicio += timedelta(minutes=5)
                 ocupadas.add(inicio)
                 creadas.append(Cita.objects.create(
                     mascota=mascota, veterinario=veterinario, servicio=servicio, inicio=inicio,
                     fin=inicio + timedelta(minutes=servicio.duracion_min), precio=servicio.precio, motivo=motivo,
                 ))
-            # Su horario de hoy cubre las tres citas (si ya tenía un bloque que las cubre, no se toca)
             desde = timezone.localtime(creadas[0].inicio).time().replace(second=0)
             hasta = timezone.localtime(creadas[-1].fin).time().replace(second=0)
             cubre = HorarioVeterinario.objects.filter(veterinario=veterinario, fecha=hoy,

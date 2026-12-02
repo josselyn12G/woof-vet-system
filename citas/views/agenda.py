@@ -19,13 +19,13 @@ from ..services.horarios import leer_fecha
 class AgendaVeterinarioView(VeterinarioRequeridoMixin, TemplateView):
     """
     Las citas del veterinario en un día (?fecha=2026-11-02; por defecto hoy), en orden de hora.
-    Desde aquí marca cada cita como atendida o no asistió.
+    Desde aquí marca cada cita como atendida o no asistió. Una fecha inventada en la URL vuelve a hoy.
     """
     template_name = 'citas/agenda.html'
 
     def get_context_data(self, **kwargs):
         contexto = super().get_context_data(**kwargs)
-        fecha = leer_fecha(self.request.GET.get('fecha')) or timezone.localdate()   # una fecha inventada vuelve a hoy
+        fecha = leer_fecha(self.request.GET.get('fecha')) or timezone.localdate()
         contexto.update(CitaService.agenda_del_dia(self.request.user, fecha))
         contexto.update({
             'fecha': fecha,

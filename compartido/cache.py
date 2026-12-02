@@ -12,12 +12,13 @@ sus modelos con olvidar() (patrón Observer: el modelo avisa que cambió y el ca
 
 Qué NO va al caché: los turnos libres de la agenda ni nada que cambie con cada reserva. Además, el caché solo
 arma las listas que se muestran; la validación de los formularios y AgendaService siempre consultan la base.
+
+DURACION: por si un cambio no pasó por el ORM (o lo hizo otro proceso de gunicorn, que tiene su propia
+memoria), ninguna lista vive más de 10 minutos.
 """
 from django.core.cache import cache
 from django.db import transaction
 
-# Por si un cambio no pasó por el ORM (o lo hizo otro proceso de gunicorn, que tiene su propia memoria),
-# ninguna lista vive más de 10 minutos
 DURACION = 10 * 60
 
 

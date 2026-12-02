@@ -61,7 +61,7 @@ class ServicioModelTests(TestCase):
         self.assertIn('duracion_min', error.exception.message_dict)
 
     def test_la_base_rechaza_precio_cero(self):
-        # Aunque alguien se salte full_clean(), el CheckConstraint lo impide
+        """Aunque alguien se salte full_clean(), el CheckConstraint lo impide."""
         with self.assertRaises(IntegrityError):
             crear_servicio(precio=Decimal('0'))
 
@@ -81,7 +81,8 @@ class ServicioModelTests(TestCase):
         self.assertEqual(list(sofia.servicios.all()), [servicio])
 
     def test_solo_se_ofrecen_veterinarios(self):
-        crear_usuario('ana')  # cliente
+        """Un cliente (ana) no aparece entre los veterinarios."""
+        crear_usuario('ana')
         sofia = crear_veterinario()
         formulario = modelform_factory(Servicio, fields=['veterinarios'])()
         self.assertEqual(list(formulario.fields['veterinarios'].queryset), [sofia])
@@ -151,7 +152,7 @@ def datos_servicio(**cambios):
 
 
 class CatalogoAccesoTests(TestCase):
-    """Solo el administrador entra al catálogo; el cliente y el veterinario reciben 403 (RF-04)."""
+    """Solo el administrador entra al catálogo; el cliente y el veterinario reciben 403."""
 
     def setUp(self):
         self.servicio = crear_servicio()
@@ -170,6 +171,7 @@ class CatalogoAccesoTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, 200)
 
     def test_cliente_y_veterinario_reciben_403(self):
+        """El POST rechazado no cambió nada."""
         for usuario in [crear_usuario('ana'), crear_veterinario()]:
             self.client.force_login(usuario)
             for url in self.paginas:
@@ -177,7 +179,7 @@ class CatalogoAccesoTests(TestCase):
                     self.assertEqual(self.client.get(url).status_code, 403)
             self.assertEqual(self.client.post(self.url_estado).status_code, 403)
         self.servicio.refresh_from_db()
-        self.assertTrue(self.servicio.activo)  # el POST rechazado no cambió nada
+        self.assertTrue(self.servicio.activo)
 
     def test_sin_sesion_redirige_al_login(self):
         for url in self.paginas:
@@ -204,7 +206,8 @@ class CatalogoServiciosTests(TestCase):
         self.assertEqual(list(servicio.veterinarios.all()), [self.sofia])
 
     def test_el_formulario_muestra_casillas_solo_de_veterinarios_activos(self):
-        crear_usuario('ana')  # cliente
+        """Un cliente (ana) no tiene casilla."""
+        crear_usuario('ana')
         crear_veterinario('mateo', is_active=False)
         respuesta = self.client.get(reverse('citas:servicio_crear'))
         self.assertContains(respuesta, f'type="checkbox" name="veterinarios" value="{self.sofia.pk}"')
@@ -247,7 +250,7 @@ class CatalogoServiciosTests(TestCase):
         self.assertEqual(list(servicio.veterinarios.all()), [self.sofia])
 
     def test_el_formulario_de_edicion_muestra_el_precio_sin_coma(self):
-        # El input type="number" no entiende "25,00": el valor va con punto
+        """El input type="number" no entiende "25,00": el valor va con punto."""
         servicio = crear_servicio()
         respuesta = self.client.get(reverse('citas:servicio_editar', args=[servicio.pk]))
         self.assertContains(respuesta, 'value="25.00"')
@@ -273,7 +276,7 @@ class CatalogoServiciosTests(TestCase):
         self.assertFalse(Servicio.objects.exists())
 
     def test_un_servicio_con_citas_no_se_borra(self):
-        # Cita.servicio será PROTECT: se simula el error que Django lanza en ese caso
+        """Cita.servicio es PROTECT: se simula el error que Django lanza en ese caso."""
         servicio = crear_servicio()
         with patch.object(Servicio, 'delete', side_effect=ProtectedError('tiene citas', set())):
             respuesta = self.client.post(reverse('citas:servicio_eliminar', args=[servicio.pk]), follow=True)
@@ -290,14 +293,15 @@ class CatalogoServiciosTests(TestCase):
         self.assertEqual(self.nombres(estado='inventado'), ['Consulta general', 'Peluquería'])
 
     def test_la_lista_muestra_precio_y_veterinarios(self):
+        """SP son las iniciales de Sofía Paredes."""
         crear_servicio().veterinarios.add(self.sofia)
         respuesta = self.client.get(reverse('citas:servicios'))
         self.assertContains(respuesta, '$25,00')
-        self.assertContains(respuesta, 'SP')  # iniciales de Sofía Paredes
+        self.assertContains(respuesta, 'SP')
 
 
 class MiHorarioTests(TestCase):
-    """Mi horario (HU-26, RF-07 a RF-10). Las fechas se calculan desde hoy para que las pruebas no caduquen."""
+    """Mi horario. Las fechas se calculan desde hoy para que las pruebas no caduquen."""
 
     def setUp(self):
         self.sofia = crear_veterinario()
@@ -359,21 +363,22 @@ class MiHorarioTests(TestCase):
         self.assertIn('fecha', respuesta.context['form'].errors)
 
     def test_la_semana_muestra_solo_mis_bloques(self):
+        """El bloque de Mateo no aparece."""
         crear_horario(self.sofia, time(9), time(12), fecha=self.lunes)
         crear_horario(crear_veterinario('mateo'), time(15), time(18), fecha=self.lunes)
         respuesta = self.client.get(reverse('citas:horario'))
         bloques = [bloque for dia in respuesta.context['dias'] for bloque in dia['bloques']]
         self.assertEqual([bloque.veterinario for bloque in bloques], [self.sofia])
         self.assertEqual(respuesta.context['total_semana'], '3 h')
-        self.assertNotContains(respuesta, '15:00 – 18:00')   # el bloque de Mateo no aparece
+        self.assertNotContains(respuesta, '15:00 – 18:00')
 
     def test_la_semana_elegida_por_la_url(self):
+        """Una fecha inventada vuelve a la semana actual."""
         siguiente = self.lunes + timedelta(days=7)
         crear_horario(self.sofia, time(9), time(10, 30), fecha=siguiente + timedelta(days=2))
         respuesta = self.client.get(reverse('citas:horario'), {'semana': (siguiente + timedelta(days=4)).isoformat()})
         self.assertEqual(respuesta.context['lunes'], siguiente)
         self.assertEqual(respuesta.context['total_semana'], '1 h 30 min')
-        # una fecha inventada vuelve a la semana actual
         self.assertEqual(self.client.get(reverse('citas:horario'), {'semana': 'x'}).context['lunes'], self.lunes)
 
     def test_un_veterinario_no_ve_ni_edita_ni_borra_el_horario_de_otro(self):
@@ -401,10 +406,10 @@ class MiHorarioTests(TestCase):
         self.assertFalse(HorarioVeterinario.objects.exists())
 
     def test_copiar_la_semana_anterior(self):
+        """Ya existe un bloque que se cruza con el de las 14:00: ese no se copia."""
         siguiente = self.lunes + timedelta(days=7)
         crear_horario(self.sofia, time(9), time(12), fecha=self.lunes)
         crear_horario(self.sofia, time(14), time(18), fecha=self.lunes + timedelta(days=2))
-        # ya existe un bloque que se cruza con el de las 14:00: ese no se copia
         crear_horario(self.sofia, time(15), time(16), fecha=siguiente + timedelta(days=2))
         self.client.post(reverse('citas:horario_copiar'), {'semana': siguiente.isoformat()})
         copiados = HorarioVeterinario.objects.filter(fecha__gte=siguiente).order_by('fecha', 'hora_inicio')
@@ -418,6 +423,7 @@ class MiHorarioTests(TestCase):
         self.assertFalse(HorarioVeterinario.objects.filter(fecha__gte=siguiente).exists())
 
     def test_elegir_los_servicios_que_atiendo(self):
+        """El servicio inactivo que ya atendía se conserva."""
         consulta = crear_servicio()
         vacunacion = crear_servicio(nombre='Vacunación')
         inactivo = crear_servicio(nombre='Peluquería', activo=False)
@@ -429,7 +435,7 @@ class MiHorarioTests(TestCase):
         self.client.post(reverse('citas:mis_servicios'), {'servicios': [consulta.pk, vacunacion.pk]})
         self.assertEqual(set(self.sofia.servicios.all()), {consulta, vacunacion, inactivo})
         self.client.post(reverse('citas:mis_servicios'), {})
-        self.assertEqual(list(self.sofia.servicios.all()), [inactivo])  # el inactivo se conserva
+        self.assertEqual(list(self.sofia.servicios.all()), [inactivo])
 
     def test_no_puede_marcar_un_servicio_inactivo(self):
         inactivo = crear_servicio(activo=False)
@@ -443,11 +449,12 @@ class MiHorarioTests(TestCase):
         self.assertContains(respuesta, reverse('citas:horario'))
 
 
-# ---------------------------------------------------------------------------
-# Core: AgendaService (turnos libres, agendar y cancelar)
-# ---------------------------------------------------------------------------
 class AgendaServiceTests(TestCase):
-    """El veterinario atiende de 9:00 a 11:00 dentro de una semana; la consulta dura 30 minutos."""
+    """
+    El veterinario atiende de 9:00 a 11:00 dentro de una semana; la consulta dura 30 minutos.
+
+    Pruebas de AgendaService: turnos libres, agendar y cancelar.
+    """
 
     def setUp(self):
         self.fecha = timezone.localdate() + timedelta(days=7)
@@ -471,9 +478,10 @@ class AgendaServiceTests(TestCase):
         self.assertEqual(espacios, [self.hora(9), self.hora(9, 30), self.hora(10), self.hora(10, 30)])
 
     def test_un_turno_que_no_cabe_completo_no_se_ofrece(self):
+        """Un turno de 90 minutos a las 10:30 pasaría de las 11:00."""
         servicio_largo = crear_servicio(nombre='Cirugía menor', duracion_min=90)
         espacios = AgendaService.espacios_disponibles(self.veterinario, servicio_largo, self.fecha)
-        self.assertEqual(espacios, [self.hora(9)])  # 10:30 + 90 min pasaría de las 11:00
+        self.assertEqual(espacios, [self.hora(9)])
 
     def test_agendar_crea_la_cita_confirmada_con_fin_y_precio(self):
         cita = self.agendar(self.hora(9, 30), motivo='Control anual')
@@ -494,7 +502,7 @@ class AgendaServiceTests(TestCase):
         self.assertEqual(Cita.objects.count(), 1)
 
     def test_un_cruce_parcial_tambien_se_rechaza(self):
-        # 9:15 no es un turno ofrecido y además se cruza con la cita de 9:00 a 9:30
+        """9:15 no es un turno ofrecido y además se cruza con la cita de 9:00 a 9:30."""
         self.agendar(self.hora(9))
         with self.assertRaisesMessage(ValidationError, TURNO_OCUPADO):
             self.agendar(self.hora(9, 15))
@@ -527,10 +535,10 @@ class AgendaServiceTests(TestCase):
         self.assertEqual(cita.precio, Decimal('25.00'))
 
     def test_cancelar_libera_el_turno(self):
+        """El mismo turno se puede volver a agendar: la UniqueConstraint ignora las canceladas."""
         cita = self.agendar(self.hora(9))
         AgendaService.cancelar(cita)
         self.assertEqual(cita.estado, EstadoCita.CANCELADA)
-        # El mismo turno se puede volver a agendar: la UniqueConstraint ignora las canceladas
         self.assertEqual(self.agendar(self.hora(9)).estado, EstadoCita.CONFIRMADA)
 
     def test_una_cita_atendida_no_se_cancela(self):
@@ -541,7 +549,7 @@ class AgendaServiceTests(TestCase):
             AgendaService.cancelar(cita)
 
     def test_la_base_rechaza_dos_citas_activas_a_la_misma_hora(self):
-        # Aunque alguien se salte AgendaService, la UniqueConstraint lo impide
+        """Aunque alguien se salte AgendaService, la UniqueConstraint lo impide."""
         datos = {'mascota': self.mascota, 'veterinario': self.veterinario, 'servicio': self.servicio,
                  'inicio': self.hora(9), 'fin': self.hora(9, 30), 'precio': Decimal('25.00')}
         Cita.objects.create(**datos)
@@ -608,10 +616,11 @@ class AgendarVistasTests(TestCase):
         self.assertEqual(Cita.objects.count(), 1)
 
     def test_desde_el_popup_con_errores_vuelve_solo_la_reserva(self):
+        """Vuelve el parcial, no la página entera."""
         ayer = (timezone.localdate() - timedelta(days=1)).isoformat()
         respuesta = self.client.post(reverse('citas:agendar'), self.datos(fecha=ayer), headers={'X-Requested-With': 'fetch'})
         self.assertContains(respuesta, 'data-agendar')
-        self.assertNotContains(respuesta, '<html')   # el parcial, no la página entera
+        self.assertNotContains(respuesta, '<html')
         self.assertFalse(Cita.objects.exists())
 
     def test_mis_citas_trae_la_reserva_para_el_popup(self):
@@ -660,8 +669,10 @@ class AgendarVistasTests(TestCase):
 
 class ReprogramarTests(TestCase):
     """
-    Reprogramar (t67): mover una cita a otro día u hora en una sola operación.
+    Reprogramar: mover una cita a otro día u hora en una sola operación.
     Si algo falla, la cita sigue en su hora de antes: nunca se pierde la reserva.
+
+    Primero se prueba el service y después las vistas.
     """
 
     def setUp(self):
@@ -688,18 +699,18 @@ class ReprogramarTests(TestCase):
             servicio=self.servicio, inicio=inicio,
         )
 
-    # ---------- El service ----------
     def test_mueve_la_misma_cita_y_conserva_sus_datos(self):
+        """No se crea otra fila."""
         cita = AgendaService.reprogramar(self.cita, self.hora(10))
         self.assertEqual(cita.pk, self.cita.pk)
-        self.assertEqual(Cita.objects.count(), 1)           # no se creó otra fila
+        self.assertEqual(Cita.objects.count(), 1)
         cita.refresh_from_db()
         self.assertEqual(cita.inicio, self.hora(10))
         self.assertEqual(cita.fin, self.hora(10, 30))
         self.assertEqual((cita.precio, cita.motivo, cita.estado), (Decimal('25.00'), 'Control', EstadoCita.CONFIRMADA))
 
     def test_su_propio_turno_no_cuenta_como_ocupado(self):
-        # 9:30 queda pegado a su turno actual (9:00-9:30): no choca consigo misma
+        """9:30 queda pegado a su turno actual (9:00-9:30): no choca consigo misma."""
         AgendaService.reprogramar(self.cita, self.hora(9, 30))
         self.cita.refresh_from_db()
         self.assertEqual(self.cita.inicio, self.hora(9, 30))
@@ -713,7 +724,7 @@ class ReprogramarTests(TestCase):
         self.assertEqual(self.cita.estado, EstadoCita.CONFIRMADA)
 
     def test_si_la_base_rechaza_el_cambio_se_deshace_todo(self):
-        # Simula el choque que atrapa la UniqueConstraint (dos pestañas a la vez): ROLLBACK
+        """Simula el choque que atrapa la UniqueConstraint (dos pestañas a la vez): ROLLBACK."""
         with patch.object(Cita, 'save', side_effect=IntegrityError):
             with self.assertRaisesMessage(ValidationError, TURNO_OCUPADO):
                 AgendaService.reprogramar(self.cita, self.hora(10))
@@ -743,22 +754,25 @@ class ReprogramarTests(TestCase):
         self.assertFalse(AgendaService.se_puede_reprogramar(empezada))
 
     def test_la_pagina_muestra_la_cita_actual_y_el_recuadro_de_la_nueva_fecha(self):
+        """
+        Muestra el rango de la cita (no solo la hora) y el motivo, que se mantiene; reprogramar.js escribe
+        la nueva fecha en data-nueva-texto.
+        """
         self.client.force_login(self.cliente)
         respuesta = self.client.get(self.url)
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, 'Tu cita ahora')
         self.assertContains(respuesta, 'Consulta general')
-        self.assertContains(respuesta, '09:00 – 09:30')       # el rango de la cita, no solo la hora
+        self.assertContains(respuesta, '09:00 – 09:30')
         self.assertContains(respuesta, '$25,00')
-        self.assertContains(respuesta, '«Control»')            # el motivo se mantiene y se muestra
-        self.assertContains(respuesta, 'data-nueva-texto')     # reprogramar.js escribe ahí la nueva fecha
+        self.assertContains(respuesta, '«Control»')
+        self.assertContains(respuesta, 'data-nueva-texto')
 
     def test_las_horas_para_reprogramar_no_incluyen_la_actual(self):
         horas = AgendaService.horas_para_reprogramar(self.cita, self.fecha)
         self.assertEqual(horas, [self.hora(9, 30), self.hora(10), self.hora(10, 30)])
         self.assertIn(self.fecha, AgendaService.dias_para_reprogramar(self.cita, self.fecha.year, self.fecha.month))
 
-    # ---------- Las vistas ----------
     def test_reprogramar_por_post_mueve_la_cita_y_va_a_mis_citas(self):
         self.client.force_login(self.cliente)
         respuesta = self.client.post(self.url, {'fecha': self.fecha.isoformat(), 'hora': '10:30'})
@@ -810,7 +824,7 @@ class ReprogramarTests(TestCase):
 
 class AnticipacionMinimaTests(TestCase):
     """
-    RF-12 (§2.1 paso d.1): un turno nuevo se reserva con al menos 1 hora de anticipación.
+    Un turno nuevo se reserva con al menos 1 hora de anticipación.
     El reloj se congela con patch para reproducir el ejemplo del documento: Ana entra a las 08:20.
     """
 
@@ -840,7 +854,7 @@ class AnticipacionMinimaTests(TestCase):
         self.assertEqual(ANTICIPACION_MINIMA, timedelta(hours=1))
 
     def test_a_las_8_20_no_se_ofrece_el_turno_de_las_9(self):
-        # Ejemplo del documento: a las 9:00 le faltan solo 40 minutos, así que se descarta
+        """El ejemplo del documento: a las 9:00 le faltan solo 40 minutos, así que se descarta."""
         with self.a_las(8, 20):
             self.assertEqual(self.espacios(), [self.hora(9, 30), self.hora(10), self.hora(10, 30)])
 
@@ -865,7 +879,7 @@ class AnticipacionMinimaTests(TestCase):
         self.assertEqual(cita.inicio, self.hora(10, 30))
 
     def test_cancelar_sigue_permitido_hasta_la_hora_de_inicio(self):
-        # La anticipación es para elegir un turno nuevo; una cita que ya existe se cancela hasta que empieza
+        """La anticipación es para elegir un turno nuevo; una cita que ya existe se cancela hasta que empieza."""
         cita = self.agendar(self.hora(9, 30))
         with self.a_las(9, 0):
             AgendaService.cancelar(cita)
@@ -1006,22 +1020,20 @@ class PacientesTests(TestCase):
         self.assertEqual(self.client.get(reverse('mascotas:foto', args=[self.firulais.pk])).status_code, 200)
 
 
-# ---------------------------------------------------------------------------
-# Servicios del horario y de las estadísticas (fuera de las vistas)
-# ---------------------------------------------------------------------------
 class HorarioServiceTests(TestCase):
     """Copiar la semana y guardar los servicios que atiende, probados sin pasar por la vista."""
 
     def setUp(self):
+        """self.siguiente es el lunes que viene."""
         self.sofia = crear_veterinario()
         hoy = timezone.localdate()
-        self.siguiente = hoy - timedelta(days=hoy.weekday()) + timedelta(days=7)   # el lunes que viene
+        self.siguiente = hoy - timedelta(days=hoy.weekday()) + timedelta(days=7)
         self.anterior = self.siguiente - timedelta(days=7)
 
     def test_copiar_semana_devuelve_copiados_y_omitidos(self):
+        """Ya hay un bloque que se cruza con el de las 14:00: ese se omite."""
         crear_horario(self.sofia, time(9), time(12), fecha=self.anterior + timedelta(days=4))
         crear_horario(self.sofia, time(14), time(18), fecha=self.anterior + timedelta(days=2))
-        # ya hay un bloque que se cruza con el de las 14:00: ese se omite
         crear_horario(self.sofia, time(15), time(16), fecha=self.siguiente + timedelta(days=2))
         self.assertEqual(HorarioService.copiar_semana(self.sofia, self.siguiente), (1, 1))
 
@@ -1041,6 +1053,7 @@ class EstadisticasServiceTests(TestCase):
     """Las cifras de la portada del veterinario se calculan sin pasar por la vista."""
 
     def test_cifras_del_periodo_y_del_anterior(self):
+        """La cancelada no cuenta y la de hace 10 días es del período anterior."""
         veterinario = crear_veterinario()
         servicio = crear_servicio()
         mascota = crear_mascota(crear_usuario('ana'))
@@ -1052,20 +1065,20 @@ class EstadisticasServiceTests(TestCase):
 
         cifras = EstadisticasService.del_veterinario(veterinario, hoy - timedelta(days=6), hoy)
         self.assertEqual(len(cifras['fechas']), 7)
-        self.assertEqual(cifras['actual']['citas'], 1)        # la cancelada no cuenta
+        self.assertEqual(cifras['actual']['citas'], 1)
         self.assertEqual(cifras['actual']['ganancias'], Decimal('25.00'))
-        self.assertEqual(cifras['anterior']['atendidas'], 1)   # la de hace 10 días es del período anterior
+        self.assertEqual(cifras['anterior']['atendidas'], 1)
 
     def test_las_cifras_salen_en_cuatro_consultas(self):
-        # Las citas del período, el horario y una agregación por período (COUNT ... FILTER), no un COUNT por cifra
+        """
+        Las citas del período, el horario y una agregación por período (COUNT ... FILTER), no un COUNT por
+        cifra.
+        """
         veterinario = crear_veterinario()
         hoy = timezone.localdate()
         with self.assertNumQueries(4):
             EstadisticasService.del_veterinario(veterinario, hoy - timedelta(days=6), hoy)
 
-# ---------------------------------------------------------------------------
-# Mi horario en columnas y gestión de la clínica (administrador y superadministrador)
-# ---------------------------------------------------------------------------
 class SemanaEnColumnasTests(TestCase):
     """La grilla de Mi horario: cada bloque trae su posición, su duración y cuántas citas tiene."""
 
@@ -1075,7 +1088,10 @@ class SemanaEnColumnasTests(TestCase):
         self.manana = timezone.localdate() + timedelta(days=1)
 
     def test_cada_bloque_trae_su_posicion_en_la_grilla(self):
-        # La grilla va de 07:00 a 19:00 (12 h): un bloque de 13:00 a 16:00 empieza a la mitad y ocupa un cuarto
+        """
+        La grilla va de 07:00 a 19:00 (12 h): un bloque de 13:00 a 16:00 empieza a la mitad y ocupa un
+        cuarto.
+        """
         crear_horario(self.sofia, time(13), time(16), fecha=self.manana)
         respuesta = self.client.get(reverse('citas:horario'), {'semana': self.manana.isoformat()})
         bloque = next(b for dia in respuesta.context['dias'] for b in dia['bloques'])
@@ -1098,9 +1114,9 @@ class SemanaEnColumnasTests(TestCase):
         self.assertEqual(bloque.citas, 1)
 
     def test_el_mas_de_un_dia_de_la_grilla_llena_la_fecha_del_formulario(self):
+        """Un día que ya pasó no se sugiere."""
         respuesta = self.client.get(reverse('citas:horario'), {'fecha': self.manana.isoformat()})
         self.assertEqual(respuesta.context['form'].initial['fecha'], self.manana)
-        # un día que ya pasó no se sugiere
         ayer = timezone.localdate() - timedelta(days=1)
         respuesta = self.client.get(reverse('citas:horario'), {'fecha': ayer.isoformat()})
         self.assertNotEqual(respuesta.context['form'].initial['fecha'], ayer)
@@ -1130,20 +1146,20 @@ class GestionCitasTests(TestCase):
                     self.assertEqual(self.client.get(reverse(nombre)).status_code, codigo)
 
     def test_pestanas_proximas_pasadas_y_todas(self):
+        """Una pestaña inventada vuelve a Próximas."""
         url = reverse('citas:gestion_citas')
         self.assertEqual(list(self.client.get(url).context['citas']), [self.proxima])
         self.assertEqual(list(self.client.get(url, {'vista': 'pasadas'}).context['citas']), [self.pasada])
         self.assertEqual(len(self.client.get(url, {'vista': 'todas'}).context['citas']), 2)
-        # una pestaña inventada vuelve a Próximas
         self.assertEqual(self.client.get(url, {'vista': 'nada'}).context['vista'], 'proximas')
 
     def test_filtros_por_estado_veterinario_y_busqueda(self):
+        """Los valores inventados en la URL se ignoran: no rompen la página."""
         url = reverse('citas:gestion_citas')
         self.assertEqual(list(self.client.get(url, {'vista': 'todas', 'estado': 'atendida'}).context['citas']), [self.pasada])
         self.assertEqual(len(self.client.get(url, {'vista': 'todas', 'veterinario': crear_veterinario('mateo').pk})
                              .context['citas']), 0)
         self.assertEqual(len(self.client.get(url, {'vista': 'todas', 'q': 'firu'}).context['citas']), 2)
-        # valores inventados en la URL se ignoran: no rompen la página
         self.assertEqual(len(self.client.get(url, {'vista': 'todas', 'estado': 'perdida', 'veterinario': 'x'})
                              .context['citas']), 2)
 
@@ -1152,9 +1168,10 @@ class GestionCitasTests(TestCase):
         self.assertEqual((resumen['semana'], resumen['atendidas'], resumen['ingresos']), (1, 1, Decimal('25.00')))
 
     def test_el_administrador_cancela_una_cita(self):
+        """Nunca vuelve a una URL de afuera."""
         respuesta = self.client.post(reverse('citas:gestion_cancelar', args=[self.proxima.pk]),
                                      {'volver': 'https://otro-sitio.com/'})
-        self.assertRedirects(respuesta, reverse('citas:gestion_citas'))   # nunca vuelve a una URL de afuera
+        self.assertRedirects(respuesta, reverse('citas:gestion_citas'))
         self.proxima.refresh_from_db()
         self.assertEqual(self.proxima.estado, EstadoCita.CANCELADA)
 
@@ -1202,10 +1219,10 @@ class MiSemanaTests(TestCase):
         self.assertEqual([(b.hora_inicio, b.hora_fin) for b in dia['bloques']], [(time(9), time(12))])
 
     def test_las_citas_reservadas_van_en_su_dia_y_su_hora(self):
+        """La grilla va de 07:00 a 19:00 (720 min): las 10:30 están a 210 min, un 29,167 %."""
         cita = self.cita(time(10, 30), motivo='Tose mucho')
         dia = next(d for d in self.semana()['dias'] if d['fecha'] == self.manana)
         self.assertEqual(dia['citas'], [cita])
-        # La grilla va de 07:00 a 19:00 (720 min): las 10:30 están a 210 min, un 29,167 %
         self.assertEqual((dia['citas'][0].arriba, dia['citas'][0].duracion), (29.167, '30 min'))
 
     def test_no_muestra_canceladas_ni_citas_de_otro_veterinario(self):
@@ -1214,9 +1231,9 @@ class MiSemanaTests(TestCase):
         self.assertEqual(self.semana()['citas_semana'], 0)
 
     def test_el_detalle_de_la_cita_esta_en_la_pagina(self):
+        """Pop-up nativo: el botón de la cita lo abre sin JavaScript y sin cambiar de página."""
         cita = self.cita(time(10, 30), motivo='Tose mucho')
         respuesta = self.client.get(reverse('panel:inicio_veterinario'), {'semana': self.manana.isoformat()})
-        # Pop-up nativo: el botón de la cita lo abre sin JavaScript y sin cambiar de página
         self.assertContains(respuesta, f'popovertarget="detalle-cita-{cita.pk}"')
         self.assertContains(respuesta, f'id="detalle-cita-{cita.pk}" popover')
         self.assertContains(respuesta, 'Tose mucho')
@@ -1275,8 +1292,9 @@ class AgendaDelDiaTests(TestCase):
         self.assertContains(respuesta, 'Por cerrar')
 
     def test_la_semana_cuenta_las_citas_de_cada_dia(self):
+        """Las canceladas no cuentan."""
         self.cita(time(9))
-        self.cita(time(10), estado=EstadoCita.CANCELADA)   # las canceladas no cuentan
+        self.cita(time(10), estado=EstadoCita.CANCELADA)
         semana = self.agenda().context['semana_agenda']
         self.assertEqual(len(semana), 7)
         elegido = next(dia for dia in semana if dia['es_elegido'])
@@ -1332,8 +1350,8 @@ class GestionHorarioVeterinarioTests(TestCase):
         self.assertEqual(HorarioVeterinario.objects.count(), 1)
 
     def test_edita_y_quita_un_bloque(self):
+        """"Cancelar" vuelve a la semana del bloque en la gestión, no a "Mi horario"."""
         bloque = crear_horario(self.sofia, time(9), time(12), fecha=self.manana)
-        # "Cancelar" vuelve a la semana del bloque en la gestión, no a "Mi horario"
         self.assertContains(self.client.get(self.url('gestion_horario_editar', bloque.pk)), self.semana(self.manana))
         respuesta = self.client.post(self.url('gestion_horario_editar', bloque.pk), {
             'fecha': self.manana.isoformat(), 'hora_inicio': '10:00', 'hora_fin': '14:00',
@@ -1374,7 +1392,7 @@ class GestionHorarioVeterinarioTests(TestCase):
 
 
 class BloqueConCitasTests(TestCase):
-    """RF-09: un bloque con citas confirmadas no se puede quitar; las atendidas, no asistió y canceladas
+    """Un bloque con citas confirmadas no se puede quitar; las atendidas, no asistió y canceladas
     no lo impiden. Sofía atiende mañana de 09:00 a 13:00 y Milo tiene una consulta a las 12:00."""
 
     def setUp(self):
@@ -1394,7 +1412,7 @@ class BloqueConCitasTests(TestCase):
         return self.client.post(reverse('citas:horario_eliminar', args=[self.bloque.pk]), follow=True)
 
     def test_citas_dentro_solo_cuenta_las_confirmadas_del_bloque(self):
-        # Una cita de otro día y otra de otro veterinario no son de este bloque
+        """Una cita de otro día y otra de otro veterinario no son de este bloque."""
         Cita.objects.create(mascota=self.cita.mascota, veterinario=self.sofia, servicio=self.cita.servicio,
                             inicio=self.hora(12) + timedelta(days=1), fin=self.hora(12, 30) + timedelta(days=1),
                             precio=Decimal('25.00'))
@@ -1470,16 +1488,18 @@ class BloqueConCitasTests(TestCase):
                 self.assertEqual(self.bloque.hora_fin, time(11))
 
     def test_validar_cambio_cuenta_las_citas_que_quedan_fuera(self):
+        """Un bloque de 12:00 a 12:30 todavía cabe justo."""
         with self.assertRaisesMessage(ValidationError, 'Reprográmala o cancélala primero.'):
             HorarioService.validar_cambio(self.bloque, self.manana, time(9), time(12, 15))
-        HorarioService.validar_cambio(self.bloque, self.manana, time(12), time(12, 30))   # cabe justo
+        HorarioService.validar_cambio(self.bloque, self.manana, time(12), time(12, 30))
 
 
-# ---------------------------------------------------------------------------
-# Solo veterinarios verificados (RF-05, §2.1 paso a)
-# ---------------------------------------------------------------------------
 class VeterinarioVerificadoTests(TestCase):
-    """Sofía está verificada; Mateo atiende el mismo servicio pero todavía no lo verificaron."""
+    """
+    Sofía está verificada; Mateo atiende el mismo servicio pero todavía no lo verificaron.
+
+    Solo los veterinarios verificados se ofrecen al agendar.
+    """
 
     def setUp(self):
         self.fecha = timezone.localdate() + timedelta(days=7)
@@ -1534,7 +1554,8 @@ class VeterinarioVerificadoTests(TestCase):
         self.assertEqual(cita.veterinario, self.mateo)
 
     def test_un_veterinario_sin_perfil_tampoco_aparece(self):
-        nuevo = crear_usuario('lucia', rol=Roles.VETERINARIO)   # por ejemplo, recién le dieron el rol
+        """Por ejemplo, uno al que recién le dieron el rol."""
+        nuevo = crear_usuario('lucia', rol=Roles.VETERINARIO)
         self.servicio.veterinarios.add(nuevo)
         crear_horario(nuevo, time(9, 0), time(10, 0), fecha=self.fecha)
         self.assertNotIn(nuevo, self.veterinarios_con_turnos())
@@ -1561,9 +1582,6 @@ class VeterinarioVerificadoTests(TestCase):
         self.assertEqual(set(self.servicio.veterinarios.all()), {self.sofia, self.mateo})
 
 
-# ---------------------------------------------------------------------------
-# F7: calificar la atención (RF-21, RF-22)
-# ---------------------------------------------------------------------------
 def crear_cita_pasada(mascota, veterinario, servicio, estado=EstadoCita.ATENDIDA, dias=1):
     """Una cita de hace unos días, ya cerrada con ese estado."""
     inicio = timezone.now() - timedelta(days=dias)
@@ -1619,12 +1637,13 @@ class CalificarServiceTests(TestCase):
             Calificacion.objects.create(cita=self.cita, estrellas=6)
 
     def test_el_promedio_y_la_distribucion_se_calculan_bien(self):
+        """(5 + 4 + 4 + 2) / 4 = 3,75, que se redondea a 3,8."""
         for dias, estrellas in ((1, 5), (2, 4), (3, 4), (4, 2)):
             cita = self.cita if dias == 1 else crear_cita_pasada(self.mascota, self.veterinario, self.servicio,
                                                                  dias=dias)
             CalificacionService.calificar(cita, self.cliente, estrellas)
         resumen = CalificacionService.resumen_del_veterinario(self.veterinario)
-        self.assertEqual(resumen['promedio'], 3.8)   # (5 + 4 + 4 + 2) / 4 = 3.75
+        self.assertEqual(resumen['promedio'], 3.8)
         self.assertEqual(resumen['total'], 4)
         self.assertEqual([fila['cantidad'] for fila in resumen['distribucion']], [1, 2, 0, 1, 0])
         self.assertEqual(resumen['distribucion'][1]['porcentaje'], 50)
@@ -1711,9 +1730,10 @@ class PerfilVeterinarioVistaTests(TestCase):
         return CalificacionService.calificar(cita, self.cliente, estrellas, comentario)
 
     def test_muestra_especialidad_promedio_y_opiniones(self):
+        """Otro cliente mira el perfil antes de agendar; del dueño solo se ve la inicial del apellido."""
         self.calificar(5, 'Excelente trato', dias=1)
         self.calificar(4, dias=2)
-        self.client.force_login(crear_usuario('luis'))   # otro cliente mira el perfil antes de agendar
+        self.client.force_login(crear_usuario('luis'))
         respuesta = self.client.get(self.url)
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, 'Cirugía · 8 años de experiencia')
@@ -1722,7 +1742,7 @@ class PerfilVeterinarioVistaTests(TestCase):
         self.assertContains(respuesta, '2 opiniones')
         self.assertContains(respuesta, 'Excelente trato')
         self.assertContains(respuesta, 'Carlos M.')
-        self.assertNotContains(respuesta, 'Mena')   # del dueño solo se ve la inicial del apellido
+        self.assertNotContains(respuesta, 'Mena')
 
     def test_sin_opiniones_lo_dice(self):
         self.assertContains(self.client.get(self.url), 'Todavía nadie lo ha calificado.')
@@ -1736,7 +1756,11 @@ class PerfilVeterinarioVistaTests(TestCase):
 
 
 class ResenasTests(TestCase):
-    """Mis calificaciones del veterinario y Reseñas del administrador: las opiniones de los clientes."""
+    """
+    Mis calificaciones del veterinario y Reseñas del administrador: las opiniones de los clientes.
+
+    Primero van las de Mis calificaciones (veterinario) y después las de Reseñas (administrador).
+    """
 
     def setUp(self):
         self.valeria = crear_veterinario('valeria', first_name='Valeria', last_name='Ruiz')
@@ -1751,7 +1775,6 @@ class ResenasTests(TestCase):
         cita = crear_cita_pasada(self.mascota, veterinario, self.servicio, dias=dias)
         return CalificacionService.calificar(cita, self.cliente, estrellas, comentario)
 
-    # ---------- Mis calificaciones (veterinario) ----------
     def test_el_veterinario_ve_solo_sus_calificaciones(self):
         self.calificar(self.valeria, 5, 'Muy atenta con Luna', dias=1)
         self.calificar(self.valeria, 3, dias=2)
@@ -1773,12 +1796,12 @@ class ResenasTests(TestCase):
         self.assertNotContains(respuesta, 'No me gustó')
 
     def test_filtra_por_estrellas(self):
+        """Un valor inventado no rompe la página: se ignora."""
         self.calificar(self.valeria, 5, 'Excelente', dias=1)
         self.calificar(self.valeria, 2, 'Regular', dias=2)
         self.client.force_login(self.valeria)
         respuesta = self.client.get(reverse('citas:mis_calificaciones'), {'estrellas': '2'})
         self.assertEqual([c.estrellas for c in respuesta.context['calificaciones']], [2])
-        # Un valor inventado no rompe la página: se ignora
         respuesta = self.client.get(reverse('citas:mis_calificaciones'), {'estrellas': '9'})
         self.assertEqual(len(respuesta.context['calificaciones']), 2)
 
@@ -1792,7 +1815,6 @@ class ResenasTests(TestCase):
             with self.subTest(rol=usuario.rol):
                 self.assertEqual(self.client.get(reverse('citas:mis_calificaciones')).status_code, 403)
 
-    # ---------- Reseñas (administrador) ----------
     def test_resenas_solo_la_abren_el_administrador_y_el_superadministrador(self):
         for usuario, codigo in [(self.valeria, 403), (self.cliente, 403), (self.administrador, 200),
                                 (crear_usuario('sara', rol=Roles.SUPERADMIN), 200)]:
@@ -1801,6 +1823,7 @@ class ResenasTests(TestCase):
                 self.assertEqual(self.client.get(reverse('citas:resenas')).status_code, codigo)
 
     def test_resenas_muestra_todas_las_opiniones_y_el_desempeno(self):
+        """De mejor a peor calificado; el que nadie calificó va al final."""
         self.calificar(self.valeria, 5, 'Excelente trato', dias=1)
         self.calificar(self.valeria, 4, dias=2)
         self.calificar(self.mario, 2, 'Llegó tarde', dias=3)
@@ -1811,19 +1834,19 @@ class ResenasTests(TestCase):
         self.assertEqual(respuesta.context['reputacion']['satisfaccion'], 67)
         self.assertContains(respuesta, 'Excelente trato')
         self.assertContains(respuesta, 'Llegó tarde')
-        # De mejor a peor calificado; el que nadie calificó va al final
         desempeno = respuesta.context['desempeno']
         self.assertEqual([fila['veterinario'] for fila in desempeno], [self.valeria, self.mario, self.sin_opiniones])
         self.assertEqual((desempeno[0]['promedio'], desempeno[0]['total'], desempeno[0]['positivas']), (4.5, 2, 2))
         self.assertEqual((desempeno[1]['negativas'], desempeno[2]['promedio']), (1, None))
 
     def test_resenas_filtra_por_veterinario_y_estrellas(self):
+        """Las cifras siguen al veterinario elegido."""
         self.calificar(self.valeria, 5, 'Excelente trato', dias=1)
         self.calificar(self.mario, 2, 'Llegó tarde', dias=2)
         self.client.force_login(self.administrador)
         respuesta = self.client.get(reverse('citas:resenas'), {'veterinario': self.mario.pk})
         self.assertEqual([c.estrellas for c in respuesta.context['calificaciones']], [2])
-        self.assertEqual(respuesta.context['reputacion']['total'], 1)   # las cifras siguen al veterinario
+        self.assertEqual(respuesta.context['reputacion']['total'], 1)
         respuesta = self.client.get(reverse('citas:resenas'), {'estrellas': '5'})
         self.assertEqual([c.estrellas for c in respuesta.context['calificaciones']], [5])
 
@@ -1853,7 +1876,7 @@ class CalificacionEnMisCitasTests(TestCase):
         self.assertContains(self.pasadas(), reverse('citas:calificar', args=[self.atendida.pk]))
 
     def test_calificar_se_abre_en_un_pop_up_en_mis_citas(self):
-        # El botón lleva los datos para el pop-up; el enlace sigue sirviendo sin JavaScript
+        """El botón lleva los datos para el pop-up; el enlace sigue sirviendo sin JavaScript."""
         respuesta = self.pasadas()
         self.assertContains(respuesta, 'data-dialogo-calificar')
         self.assertContains(respuesta, 'data-calificar')
@@ -1897,7 +1920,7 @@ class CalificacionEnMisCitasTests(TestCase):
 
 
 class FiltroPorMascotaTests(TestCase):
-    """RF-15: Mis citas se filtra por una de las mascotas del cliente con ?mascota=<id>."""
+    """Mis citas se filtra por una de las mascotas del cliente con ?mascota=<id>."""
 
     def setUp(self):
         self.fecha = timezone.localdate() + timedelta(days=7)
@@ -1929,10 +1952,10 @@ class FiltroPorMascotaTests(TestCase):
         self.assertIsNone(respuesta.context['mascota_elegida'])
 
     def test_con_una_mascota_muestra_solo_sus_citas(self):
+        """La cantidad de la pestaña Próximas también cuenta solo las de Luna."""
         respuesta = self.mis_citas(mascota=self.luna.pk)
         self.assertEqual(self.citas_mostradas(respuesta), [self.cita_luna])
         self.assertEqual(respuesta.context['mascota_elegida'], self.luna)
-        # La cantidad de la pestaña Próximas también cuenta solo las de Luna
         self.assertIn(('proximas', 'Próximas', 1), respuesta.context['pestanas'])
 
     def test_el_filtro_se_combina_con_la_pestana(self):
@@ -1945,10 +1968,10 @@ class FiltroPorMascotaTests(TestCase):
         self.assertContains(self.mis_citas(mascota=self.milo.pk), f'?vista=pasadas&amp;mascota={self.milo.pk}')
 
     def test_la_mascota_de_otro_cliente_no_filtra_ni_muestra_sus_citas(self):
+        """El id ajeno se ignora: se ven las citas propias (todas) y nada de Toby."""
         otra = crear_mascota(crear_usuario('luis'), nombre='Toby')
         self.agendar(otra, 10, 30)
         respuesta = self.mis_citas(mascota=otra.pk)
-        # El id ajeno se ignora: se ven las citas propias (todas) y nada de Toby
         self.assertIsNone(respuesta.context['mascota_elegida'])
         self.assertEqual(self.citas_mostradas(respuesta), [self.cita_milo, self.cita_luna])
         self.assertNotContains(respuesta, 'Toby')
@@ -1970,8 +1993,10 @@ class FiltroPorMascotaTests(TestCase):
 
 class IndicadoresTests(TestCase):
     """
-    RF-25 y §2.5: el ejemplo del documento. El martes 13/10/2026 la Dra. Paredes tiene el bloque 09:00-13:00
+    El ejemplo del documento. El martes 13/10/2026 la Dra. Paredes tiene el bloque 09:00-13:00
     (240 min) y las citas de Luna (30), Kira (30), Simba (20) y Toby (30, cancelada): 80 ÷ 240 = 33,3 %.
+
+    Primero se prueba el service y después la vista.
     """
     FECHA = date(2026, 10, 13)
 
@@ -1999,7 +2024,6 @@ class IndicadoresTests(TestCase):
     def indicadores(self, veterinario=None):
         return EstadisticasService.indicadores(self.FECHA, self.FECHA, veterinario)
 
-    # ---------- El service ----------
     def test_la_ocupacion_del_ejemplo_es_33_3(self):
         fila = self.indicadores()['filas'][0]
         self.assertEqual((fila['minutos_citas'], fila['minutos_horario']), (80, 240))
@@ -2018,15 +2042,16 @@ class IndicadoresTests(TestCase):
         self.assertEqual((fila['citas'], fila['canceladas']), (3, 1))
 
     def test_los_ingresos_son_solo_de_las_atendidas(self):
-        self.assertEqual(self.indicadores()['ingresos'], Decimal('25.00'))  # Luna; Kira no asistió, Toby se canceló
+        """Solo cuenta Luna: Kira no asistió y Toby se canceló."""
+        self.assertEqual(self.indicadores()['ingresos'], Decimal('25.00'))
 
     def test_filtra_por_veterinario(self):
+        """La clínica completa: (30 + 80) ÷ (120 + 240) = 30,6 %."""
         leon = crear_veterinario('leon', first_name='Mateo', last_name='León')
         crear_horario(leon, time(9, 0), time(11, 0), fecha=self.FECHA)
         self.cita('Rocky', crear_usuario('carlos'), 9, 0, veterinario=leon, estado=EstadoCita.ATENDIDA)
         todos = self.indicadores()
         self.assertEqual([fila['veterinario'] for fila in todos['filas']], [leon, self.paredes])
-        # Clínica: (30 + 80) ÷ (120 + 240) = 30,6 %
         self.assertEqual(todos['ocupacion'], 30.6)
         solo_leon = self.indicadores(leon)
         self.assertEqual([fila['veterinario'] for fila in solo_leon['filas']], [leon])
@@ -2042,7 +2067,6 @@ class IndicadoresTests(TestCase):
         fila = self.indicadores()['filas'][0]
         self.assertEqual((fila['ocupacion'], fila['barra']), (0, 0))
 
-    # ---------- La vista ----------
     def test_solo_la_abre_la_gestion_de_la_clinica(self):
         self.assertEqual(self.client.get(self.url).status_code, 200)
         for usuario in (self.paredes, crear_usuario('cliente')):
@@ -2057,10 +2081,10 @@ class IndicadoresTests(TestCase):
         self.assertContains(respuesta, '$25,00')
 
     def test_filtra_por_veterinario_en_la_vista(self):
+        """Paredes sigue en el desplegable, pero no en el reporte."""
         leon = crear_veterinario('leon', first_name='Mateo', last_name='León')
         respuesta = self.client.get(self.url, {'desde': '2026-10-13', 'hasta': '2026-10-13', 'veterinario': leon.pk})
         self.assertEqual(respuesta.context['veterinario'], leon)
-        # Paredes sigue en el desplegable, pero no en el reporte
         self.assertEqual(respuesta.context['filas'], [])
         self.assertEqual(respuesta.context['total_citas'], 0)
 
@@ -2081,7 +2105,7 @@ class IndicadoresTests(TestCase):
 
 class EjemploDelDocumentoTests(TestCase):
     """
-    Casos del plan de pruebas (§3.5) con el ejemplo del §2.1: la Dra. Paredes atiende de 09:00 a 13:00 y ya tiene
+    Casos del plan de pruebas con el ejemplo del documento: la Dra. Paredes atiende de 09:00 a 13:00 y ya tiene
     a Luna (09:30), Kira (10:00), Simba (12:00, desparasitación de 20 min) y a Toby (11:00, cancelada).
     """
 
@@ -2108,13 +2132,13 @@ class EjemploDelDocumentoTests(TestCase):
         return timezone.make_aware(datetime.combine(self.fecha, time(horas, minutos)))
 
     def test_espacios_libres_del_ejemplo(self):
-        # Figura 1: Ana ve 09:00, 10:30, 11:00, 11:30 y 12:30
+        """Ana ve 09:00, 10:30, 11:00, 11:30 y 12:30."""
         espacios = AgendaService.espacios_disponibles(self.paredes, self.consulta, self.fecha)
         self.assertEqual(espacios, [self.hora(9), self.hora(10, 30), self.hora(11), self.hora(11, 30),
                                     self.hora(12, 30)])
 
     def test_dos_citas_que_solo_se_tocan_no_se_cruzan(self):
-        # 09:00-09:30 termina justo cuando empieza Luna (09:30-10:00): no comparten ningún minuto
+        """09:00-09:30 termina justo cuando empieza Luna (09:30-10:00): no comparten ningún minuto."""
         milo = AgendaService.agendar(mascota=crear_mascota(self.dueno, nombre='Milo'), veterinario=self.paredes,
                                      servicio=self.consulta, inicio=self.hora(9))
         self.assertEqual((milo.fin, milo.estado), (self.hora(9, 30), EstadoCita.CONFIRMADA))
@@ -2137,11 +2161,13 @@ class EjemploDelDocumentoTests(TestCase):
 @skipUnless(connection.vendor == 'postgresql', 'select_for_update solo bloquea de verdad en PostgreSQL (CI y Neon)')
 class ReservasSimultaneasTests(TransactionTestCase):
     """
-    §3.5: dos reservas del mismo turno llegan al mismo tiempo, cada una en su propio hilo y su propia conexión.
+    Dos reservas del mismo turno llegan al mismo tiempo, cada una en su propio hilo y su propia conexión.
     El bloqueo del veterinario (select_for_update) las ordena: solo se crea una cita y la otra recibe el aviso.
     Para que de verdad se crucen, la revisión de turnos libres se hace más lenta mientras dura la prueba.
+
+    serialized_rollback restaura al terminar los datos de las migraciones (especies, vacunas...).
     """
-    serialized_rollback = True   # al terminar se restauran los datos de las migraciones (especies, vacunas...)
+    serialized_rollback = True
 
     def setUp(self):
         self.fecha = timezone.localdate() + timedelta(days=7)
@@ -2162,18 +2188,20 @@ class ReservasSimultaneasTests(TransactionTestCase):
         original = AgendaService.espacios_disponibles
 
         def lento(*args, **kwargs):
+            """Da tiempo a que la otra reserva llegue mientras esta revisa."""
             espacios = original(*args, **kwargs)
-            time_module.sleep(0.3)   # da tiempo a que la otra reserva llegue mientras esta revisa
+            time_module.sleep(0.3)
             return espacios
 
         def correr(indice, accion):
+            """Cada hilo abrió su propia conexión y la cierra al terminar."""
             try:
                 barrera.wait()
                 resultados[indice] = accion()
             except ValidationError as error:
                 resultados[indice] = error
             finally:
-                connection.close()   # cada hilo abrió su propia conexión
+                connection.close()
 
         with patch.object(AgendaService, 'espacios_disponibles', side_effect=lento):
             hilos = [threading.Thread(target=correr, args=(i, accion)) for i, accion in enumerate(acciones)]
@@ -2197,7 +2225,10 @@ class ReservasSimultaneasTests(TransactionTestCase):
         self.assertEqual(Cita.objects.filter(inicio=self.hora(9, 30)).exclude(estado=EstadoCita.CANCELADA).count(), 1)
 
     def test_reprogramar_y_agendar_al_mismo_turno_no_pierde_la_reserva(self):
-        # Milo tiene las 9:00 y se mueve a las 10:00 justo cuando Rocky reserva las 10:00
+        """
+        Milo tiene las 9:00 y se mueve a las 10:00 justo cuando Rocky reserva las 10:00. Si Milo pierde,
+        conserva su hora de antes: la reprogramación es una sola operación.
+        """
         cita_milo = self.agendar(self.milo, self.hora(9))()
         resultados = self.a_la_vez(lambda: AgendaService.reprogramar(cita_milo, self.hora(10)),
                                    self.agendar(self.rocky, self.hora(10)))
@@ -2205,7 +2236,6 @@ class ReservasSimultaneasTests(TransactionTestCase):
         self.assertEqual(sum(isinstance(r, ValidationError) for r in resultados), 1)
         self.assertEqual(Cita.objects.filter(inicio=self.hora(10)).count(), 1)
         cita_milo.refresh_from_db()
-        # Si Milo perdió, conserva su hora de antes: la reprogramación es una sola operación
         self.assertIn(cita_milo.inicio, (self.hora(9), self.hora(10)))
         self.assertEqual(cita_milo.estado, EstadoCita.CONFIRMADA)
 
@@ -2223,9 +2253,10 @@ class ServiciosEnCacheTests(TestCase):
         return [servicio['nombre'] for servicio in ServicioService.opciones_para_agendar()]
 
     def test_el_segundo_pedido_no_consulta_la_base(self):
-        with self.assertNumQueries(1):   # fallo
+        """El primero falla en el caché y consulta; el segundo acierta."""
+        with self.assertNumQueries(1):
             self.assertEqual(self.nombres(), ['Consulta general'])
-        with self.assertNumQueries(0):   # acierto
+        with self.assertNumQueries(0):
             self.assertEqual(self.nombres(), ['Consulta general'])
 
     def test_desactivar_un_servicio_lo_saca_de_la_lista(self):
@@ -2236,10 +2267,11 @@ class ServiciosEnCacheTests(TestCase):
         self.assertEqual(self.nombres(), [])
 
     def test_asignar_un_veterinario_hace_agendable_un_servicio(self):
+        """Agregar el veterinario dispara m2m_changed."""
         vacunacion = crear_servicio(nombre='Vacunación')
         self.nombres()
         with self.captureOnCommitCallbacks(execute=True):
-            vacunacion.veterinarios.add(self.veterinario)   # m2m_changed
+            vacunacion.veterinarios.add(self.veterinario)
         self.assertEqual(self.nombres(), ['Consulta general', 'Vacunación'])
 
     def test_quitar_la_verificacion_del_veterinario_saca_sus_servicios(self):
@@ -2251,15 +2283,17 @@ class ServiciosEnCacheTests(TestCase):
         self.assertEqual(self.nombres(), [])
 
     def test_iniciar_sesion_no_borra_la_lista(self):
+        """Iniciar sesión guarda solo last_login."""
         self.nombres()
         with self.captureOnCommitCallbacks(execute=True):
-            self.client.force_login(self.veterinario)   # guarda solo last_login
+            self.client.force_login(self.veterinario)
         with self.assertNumQueries(0):
             self.nombres()
 
     def test_si_la_lista_quedo_vieja_agendar_igual_revisa_la_base(self):
+        """update() no envía señales, así que el caché no se entera."""
         self.nombres()
-        Servicio.objects.filter(pk=self.servicio.pk).update(activo=False)   # sin señales: el caché no se entera
+        Servicio.objects.filter(pk=self.servicio.pk).update(activo=False)
         self.assertEqual(self.nombres(), ['Consulta general'])
         cliente = crear_usuario('ana')
         inicio = timezone.now() + timedelta(days=2)

@@ -1,25 +1,30 @@
+"""
+El catálogo de servicios de la clínica.
+
+- CLAVE_AGENDABLES: los servicios que se ofrecen al agendar, guardados en el caché. citas/signals.py los borra
+  si cambia un servicio, quién lo atiende o la verificación de un veterinario.
+- ESTADOS_SERVICIO: el filtro de estado del catálogo, del valor en la URL a la condición.
+"""
 from django.db.models import ProtectedError, Q
 
 from citas.models import Servicio
 from compartido.cache import memorizar
 
-# Los servicios que se ofrecen al agendar (citas/signals.py los borra si cambia un servicio, quién lo atiende
-# o la verificación de un veterinario)
 CLAVE_AGENDABLES = 'catalogo:servicios-agendables'
 
-# Filtro de estado del catálogo: valor en la URL -> condición
 ESTADOS_SERVICIO = {'activos': True, 'inactivos': False}
 
 
 class ServicioService:
-    """El catálogo de servicios de la clínica (HU-25, RF-04 a RF-06)."""
+    """El catálogo de servicios de la clínica."""
 
     @staticmethod
     def buscar(texto='', estado=''):
+        """Busca por nombre o descripción y filtra por estado; un estado inventado en la URL se ignora."""
         servicios = Servicio.objects.prefetch_related('veterinarios')
         if texto:
             servicios = servicios.filter(Q(nombre__icontains=texto) | Q(descripcion__icontains=texto))
-        if estado in ESTADOS_SERVICIO:  # un estado inventado en la URL se ignora
+        if estado in ESTADOS_SERVICIO:
             servicios = servicios.filter(activo=ESTADOS_SERVICIO[estado])
         return servicios
 
@@ -41,6 +46,7 @@ class ServicioService:
 
     @staticmethod
     def todos():
+        """Todos los servicios, activos o no."""
         return Servicio.objects.all()
 
     @staticmethod
@@ -62,12 +68,15 @@ class ServicioService:
 
     @staticmethod
     def lo_atiende(servicio, veterinario):
+        """True si el veterinario atiende ese servicio."""
         return servicio.veterinarios.filter(pk=veterinario.pk).exists()
 
     @staticmethod
     def agendables():
-        """Servicios activos que atiende algún veterinario activo y verificado: los únicos que se pueden agendar."""
-        # Las dos condiciones van en el mismo filter(): las tiene que cumplir el mismo veterinario
+        """
+        Servicios activos que atiende algún veterinario activo y verificado: los únicos que se pueden agendar.
+        Las dos condiciones van en el mismo filter() porque las tiene que cumplir el mismo veterinario.
+        """
         return Servicio.objects.filter(
             activo=True, veterinarios__is_active=True, veterinarios__perfil_veterinario__verificado=True,
         ).distinct()

@@ -1,4 +1,9 @@
-"""Los filtros de la gestión de citas, de los indicadores de la agenda y de las reseñas."""
+"""
+Los filtros de la gestión de citas, de los indicadores de la agenda y de las reseñas.
+
+En los filtros del panel, elegir una opción de un desplegable ya filtra (se envía el formulario). El reporte de
+indicadores abre con los últimos 30 días y no acepta rangos de más de un año, porque sería muy lento.
+"""
 from datetime import timedelta
 
 from django import forms
@@ -24,7 +29,6 @@ class FiltroCitasForm(forms.Form):
         for campo in self.fields.values():
             campo.widget.attrs['class'] = 'control-panel'
             if isinstance(campo.widget, forms.Select):
-                # Como en los demás filtros del panel: elegir una opción ya filtra
                 campo.widget.attrs.update({'class': 'control-panel filtros__rol', 'onchange': 'this.form.submit()'})
 
     def filtros(self):
@@ -39,14 +43,13 @@ class FiltroCitasForm(forms.Form):
         }
 
 
-# El reporte abre con los últimos 30 días y no acepta rangos de más de un año (sería muy lento)
 DIAS_POR_DEFECTO = 30
 DIAS_MAXIMOS = 366
 
 
 class IndicadoresForm(forms.Form):
     """
-    El rango de fechas y el veterinario de los indicadores (RF-25). Va por GET: sin datos, o con datos
+    El rango de fechas y el veterinario de los indicadores. Va por GET: sin datos, o con datos
     que no pasan la validación, rango() devuelve los últimos 30 días para que la página siempre muestre algo.
     """
     desde = forms.DateField(widget=forms.DateInput(attrs={'type': 'date', 'class': 'control-panel'}, format='%Y-%m-%d'))
@@ -61,6 +64,7 @@ class IndicadoresForm(forms.Form):
 
     @staticmethod
     def rango_por_defecto():
+        """Los últimos 30 días hasta hoy."""
         hoy = timezone.localdate()
         return hoy - timedelta(days=DIAS_POR_DEFECTO - 1), hoy
 
@@ -102,7 +106,6 @@ class FiltroCalificacionesForm(forms.Form):
         else:
             self.fields['veterinario'].queryset = veterinarios
         for campo in self.fields.values():
-            # Elegir una opción ya filtra
             campo.widget.attrs.update({'class': 'control-panel filtros__rol', 'onchange': 'this.form.submit()'})
 
     def filtros(self):
