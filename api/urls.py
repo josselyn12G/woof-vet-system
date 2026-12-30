@@ -9,7 +9,7 @@ from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.permissions import AllowAny
 
-from .views import acceso, base, citas, cuenta, historial, horarios, mascotas, paneles, usuarios
+from .views import acceso, base, citas, cuenta, historial, horarios, ia, mascotas, paneles, usuarios
 
 app_name = 'api'
 
@@ -54,6 +54,7 @@ v1 = [
     path('citas/<int:pk>/reprogramar/', citas.ReprogramarView.as_view(), name='cita_reprogramar'),
     path('citas/<int:pk>/resultado/', citas.ResultadoView.as_view(), name='cita_resultado'),
     path('citas/<int:pk>/calificacion/', citas.CalificacionView.as_view(), name='cita_calificacion'),
+    path('citas/<int:pk>/resumen/', ia.ResumenView.as_view(), name='cita_resumen'),
     path('agenda/', citas.AgendaView.as_view(), name='agenda'),
     path('pacientes/', citas.PacientesView.as_view(), name='pacientes'),
     path('horarios/', horarios.HorariosView.as_view(), name='horarios'),
