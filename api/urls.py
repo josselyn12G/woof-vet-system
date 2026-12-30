@@ -71,6 +71,7 @@ v1 = [
     path('mascotas/<int:pk>/historia/pdf/', historial.HistoriaPdfView.as_view(), name='historia_pdf'),
     path('mascotas/<int:pk>/carnet/', historial.CarnetView.as_view(), name='carnet'),
     path('consultas/', historial.ConsultasView.as_view(), name='consultas'),
+    path('consultas/dictado/', ia.DictadoView.as_view(), name='dictado'),
     path('consultas/<int:pk>/', historial.ConsultaView.as_view(), name='consulta'),
     path('recetas/', historial.RecetasView.as_view(), name='recetas'),
     path('recetas/<int:pk>/dias/', historial.DiasDeRecetaView.as_view(), name='receta_dias'),
