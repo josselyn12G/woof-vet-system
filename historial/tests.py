@@ -1040,3 +1040,14 @@ class CarnetVacunacionTests(TestCase):
                 respuesta = self.client.get(f'/mascotas/{self.firulais.pk}/{antes}/')
                 self.assertRedirects(respuesta, reverse(ahora, args=[self.firulais.pk]), status_code=301,
                                      fetch_redirect_response=False)
+
+
+class EliminarMascotaAtendidaTests(HistorialBaseTests):
+    """Antes respondía un error 500: la consulta protege a su cita y la cita no se puede borrar."""
+
+    def test_una_mascota_con_historia_no_se_elimina(self):
+        self.consulta().save()
+        self.client.force_login(self.cliente)
+        respuesta = self.client.post(reverse('mascotas:eliminar', args=[self.milo.pk]), follow=True)
+        self.assertContains(respuesta, 'ya tiene historia clínica')
+        self.milo.refresh_from_db()

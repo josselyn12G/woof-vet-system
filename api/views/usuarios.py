@@ -22,22 +22,18 @@ from ..serializers.cuentas import (
     ContratarSerializer, CuentaSerializer, EditarPersonaSerializer, EditarUsuarioSerializer, EstadoDeCuentaSerializer,
     NuevaContrasenaSerializer,
 )
-from .comunes import recibir
+from .comunes import FiltrosMixin, recibir
 
 BUSCAR = filtro('q', 'Usuario, nombre, correo o cédula.')
 
 
-class CuentasMixin:
+class CuentasMixin(FiltrosMixin):
     """Una lista de cuentas, cada una con «gestionable» según quién pregunta."""
     serializer_class = CuentaSerializer
 
     def paginate_queryset(self, queryset):
         """Marca solo las cuentas de esta página."""
         return UsuarioService.marcar_gestionables(self.request.user, super().paginate_queryset(queryset))
-
-    def parametro(self, nombre):
-        """Un filtro de la URL, sin espacios de más."""
-        return self.request.query_params.get(nombre, '').strip()
 
 
 class CuentaMixin:

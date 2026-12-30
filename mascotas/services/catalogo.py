@@ -4,7 +4,9 @@ El catálogo de especies y razas.
 CLAVE_OPCIONES guarda en el caché las opciones de especie y raza del formulario de la mascota;
 mascotas/signals.py las borra cuando el superadministrador edita el catálogo.
 """
+from django.core.exceptions import ValidationError
 from django.db.models import Count, Prefetch, ProtectedError, Q
+from django.utils.text import slugify
 
 from compartido.cache import memorizar
 from mascotas.models import Especie, Raza
@@ -65,6 +67,44 @@ class CatalogoService:
         if (especie_actual and especie_actual not in especies) or (raza_actual and raza_actual not in razas):
             return CatalogoService.armar_opciones(especie_actual, raza_actual)
         return opciones
+
+    @staticmethod
+    def catalogo(completo=False):
+        """Las especies con sus razas en .razas_visibles, Mestizo primero: las activas o, con completo, todas."""
+        razas, especies = Raza.objects.mestizo_primero(), Especie.objects.all()
+        if not completo:
+            razas, especies = razas.filter(activa=True), especies.filter(activa=True)
+        return especies.prefetch_related(Prefetch('razas', queryset=razas, to_attr='razas_visibles'))
+
+    @staticmethod
+    def preparar_especie(especie):
+        """Limpia el nombre, revisa que no se repita y, si es nueva, arma su código (para las URLs y el CSS)."""
+        especie.nombre = ' '.join(especie.nombre.split())
+        if CatalogoService.especie_repetida(especie.nombre, especie.pk):
+            raise ValidationError({'nombre': 'Ya existe una especie con ese nombre.'})
+        if not especie.pk:
+            especie.codigo = slugify(especie.nombre)
+            if not especie.codigo:
+                raise ValidationError({'nombre': 'El nombre debe tener letras.'})
+            if CatalogoService.codigo_usado(especie.codigo):
+                raise ValidationError({'nombre': 'Ya existe una especie con un nombre casi igual.'})
+        return especie
+
+    @staticmethod
+    def preparar_raza(raza):
+        """Limpia el nombre y revisa que la especie no tenga otra raza igual."""
+        raza.nombre = ' '.join(raza.nombre.split())
+        if CatalogoService.raza_repetida(raza.especie, raza.nombre, raza.pk):
+            raise ValidationError({'nombre': f'{raza.especie} ya tiene la raza {raza.nombre}.'})
+        return raza
+
+    @staticmethod
+    def guardar(elemento):
+        """Revisa y guarda una especie o una raza."""
+        preparar = CatalogoService.preparar_especie if isinstance(elemento, Especie) else CatalogoService.preparar_raza
+        preparar(elemento).full_clean()
+        elemento.save()
+        return elemento
 
     @staticmethod
     def especie_repetida(nombre, excluir_pk=None):

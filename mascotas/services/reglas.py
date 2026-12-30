@@ -17,6 +17,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
+from PIL import Image
 
 from .fotos import preparar_foto
 from .mascotas import MascotaService
@@ -76,6 +77,17 @@ def validar_tamano_de_foto(foto):
         raise ValidationError(f'La foto no puede pesar más de {TAMANO_MAXIMO_FOTO_MB} MB.')
 
 
+def revisar_foto(archivo):
+    """La foto subida es de verdad una imagen, en un formato que se acepta y sin pesar de más."""
+    validar_tamano_de_foto(archivo)
+    try:
+        formato = Image.open(archivo).format
+    except (OSError, Image.DecompressionBombError):
+        formato = None
+    if formato not in ('JPEG', 'PNG', 'WEBP'):
+        raise ValidationError('Sube una foto en formato JPG, PNG o WEBP.')
+
+
 def validar_mascota(mascota, mensaje_repetido=None):
     """
     Todas las reglas de la ficha. Junta los errores y los lanza por campo, así la persona los corrige de una vez.
@@ -102,6 +114,18 @@ def validar_mascota(mascota, mensaje_repetido=None):
         errores = {**error.message_dict, **errores}
     if errores:
         raise ValidationError(errores)
+
+
+def cambiar_foto(mascota, archivo):
+    """Pone la foto (o la quita, con None) sin tocar el resto de la ficha."""
+    if archivo is not None:
+        try:
+            revisar_foto(archivo)
+        except ValidationError as error:
+            raise ValidationError({'foto': error.messages}) from None
+    mascota.foto = preparar_foto(archivo) if archivo is not None else None
+    mascota.save(update_fields=['foto', 'actualizado'])
+    return mascota
 
 
 def guardar_mascota(mascota, foto=None, quitar_foto=False, mensaje_repetido=None):

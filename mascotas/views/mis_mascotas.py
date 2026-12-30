@@ -2,7 +2,9 @@
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.messages.views import SuccessMessageMixin
+from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse
+from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.views import View
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
@@ -63,8 +65,13 @@ class MascotaDeleteView(MascotasDelUsuarioMixin, DeleteView):
     success_url = reverse_lazy('mascotas:lista')
 
     def form_valid(self, form):
-        messages.success(self.request, f'{self.object.nombre} se eliminó.')
-        return super().form_valid(form)
+        try:
+            MascotaService.eliminar(self.object)
+        except ValidationError as error:
+            messages.error(self.request, error.messages[0])
+        else:
+            messages.success(self.request, f'{self.object.nombre} se eliminó.')
+        return redirect(self.success_url)
 
 
 class FotoMascotaView(LoginRequiredMixin, View):

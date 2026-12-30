@@ -9,6 +9,6 @@ Lógica de mascotas fuera de las vistas.
 from .catalogo import CatalogoService
 from .fotos import foto_visible, preparar_foto
 from .mascotas import MascotaService
-from .reglas import guardar_mascota
+from .reglas import cambiar_foto, guardar_mascota
 
-__all__ = ['CatalogoService', 'MascotaService', 'foto_visible', 'guardar_mascota', 'preparar_foto']
+__all__ = ['CatalogoService', 'MascotaService', 'cambiar_foto', 'foto_visible', 'guardar_mascota', 'preparar_foto']
