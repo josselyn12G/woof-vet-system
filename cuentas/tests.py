@@ -18,13 +18,14 @@ from django.urls import reverse
 from django.utils import timezone
 
 from citas.models import Calificacion, Cita, EstadoCita, Servicio
+from compartido.correo import CorreoNoEnviado
 from compartido.pruebas import con_cache
 from mascotas.tests import cedula_de_prueba, crear_mascota
 
 from .models import Ciudad, Pais, PerfilVeterinario, Provincia, Roles, Usuario
 from .validators import CEDULA_NO_VALIDA, validar_cedula
 from .services import PoliticaDeCuentas, UbicacionService, completar_login, iniciar_login_pendiente
-from .services.correo import bytes_del_logo, crear_correo, saludo
+from .services.correo import bytes_del_logo, crear_correo, enviar_correo, saludo
 from .services.doble_factor import MAX_INTENTOS_CODIGO
 
 
@@ -788,11 +789,11 @@ class FabricaDeCorreosTests(TestCase):
         usuario = crear_usuario(first_name='Ana')
         correo = crear_correo(usuario, 'Tu código de acceso a Woof', 'cuentas/correos/codigo',
                               {'codigo': '123456', 'minutos': 5})
-        self.assertEqual(correo.to, ['ana@woof.ec'])
-        self.assertIn('Ana', correo.body)
-        self.assertIn('123456', correo.body)
-        self.assertEqual(correo.alternatives[0][1], 'text/html')
-        self.assertIn('cid:logo-woof', correo.alternatives[0][0])
+        self.assertEqual(correo.para, 'ana@woof.ec')
+        self.assertIn('Ana', correo.texto)
+        self.assertIn('123456', correo.texto)
+        self.assertIn('cid:logo-woof', correo.html)
+        self.assertEqual(correo.logo, bytes_del_logo())
         self.assertEqual(len(mail.outbox), 0)
 
     def test_sin_nombre_saluda_con_el_usuario(self):
@@ -804,6 +805,21 @@ class FabricaDeCorreosTests(TestCase):
         for _ in range(3):
             crear_correo(usuario, 'Prueba', 'cuentas/correos/codigo', {'codigo': '1', 'minutos': 5})
         self.assertEqual(bytes_del_logo.cache_info().misses, 1)
+
+
+class CorreoGmailTests(TestCase):
+    """El adaptador de Gmail: arma el correo de Django con sus dos versiones y el logo adentro."""
+
+    def test_envia_en_texto_y_en_html_con_el_logo(self):
+        enviar_correo(crear_usuario(), 'Tu código', 'cuentas/correos/codigo', {'codigo': '123456', 'minutos': 5})
+        correo = mail.outbox[0]
+        self.assertEqual((correo.to, correo.subject), (['ana@woof.ec'], 'Tu código'))
+        self.assertEqual(correo.alternatives[0][1], 'text/html')
+        self.assertEqual(correo.attachments[0]['Content-ID'], '<logo-woof>')
+
+    def test_traduce_las_fallas_de_la_red_a_correo_no_enviado(self):
+        with patch(SMTP_SEND, side_effect=OSError('SMTP caído')), self.assertRaises(CorreoNoEnviado):
+            enviar_correo(crear_usuario(), 'Tu código', 'cuentas/correos/codigo', {'codigo': '1', 'minutos': 5})
 
 
 class PerfilVeterinarioTests(TestCase):

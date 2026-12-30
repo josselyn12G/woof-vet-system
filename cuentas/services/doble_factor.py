@@ -13,7 +13,9 @@ import time
 
 from django.contrib.auth import get_user_model
 
-from .correo import FALLAS_DEL_CORREO, crear_correo
+from compartido.correo import CorreoNoEnviado
+
+from .correo import enviar_correo
 from .verificacion import marcar_verificado
 
 MINUTOS_VALIDEZ = 5
@@ -49,9 +51,9 @@ def enviar_codigo(sesion, usuario):
     sesion['codigo_2fa_intentos'] = 0
 
     try:
-        crear_correo(usuario, 'Tu código de acceso a Woof', 'cuentas/correos/codigo',
-                     {'codigo': codigo, 'minutos': MINUTOS_VALIDEZ}).send()
-    except FALLAS_DEL_CORREO:
+        enviar_correo(usuario, 'Tu código de acceso a Woof', 'cuentas/correos/codigo',
+                      {'codigo': codigo, 'minutos': MINUTOS_VALIDEZ})
+    except CorreoNoEnviado:
         registro.exception('No se pudo enviar el código de acceso a %s', usuario.email)
         sesion.pop('codigo_2fa', None)
         sesion.pop('codigo_2fa_vence', None)
