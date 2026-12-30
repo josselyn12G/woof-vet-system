@@ -1,7 +1,7 @@
 /* Computador primero: menú lateral fijo a la izquierda */
 .zona {
   display: grid;
-  grid-template-columns: 240px 1fr;
+  grid-template-columns: 240px minmax(0, 1fr);
   min-height: 100dvh;
   background: var(--woof-fondo-suave);
 }
@@ -26,13 +26,14 @@
 }
 
 .contenido {
+  min-width: 0;
   padding: 2rem;
 }
 
 /* Pantalla angosta: el menú pasa arriba y se desliza de lado */
 @media (max-width: 767px) {
   .zona {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
 
