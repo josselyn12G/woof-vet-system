@@ -10,7 +10,9 @@ export default function DuenoLayout({ children }: { children: React.ReactNode })
       </header>
       <main className={styles.contenido}>{children}</main>
       <nav className={styles.menu} aria-label="Menú del dueño">
-        <EnlaceMenu href="/inicio" exacto>Inicio</EnlaceMenu>
+        <EnlaceMenu href="/inicio" exacto>
+          Inicio
+        </EnlaceMenu>
         <EnlaceMenu href="/mascotas">Mascotas</EnlaceMenu>
         <EnlaceMenu href="/citas">Citas</EnlaceMenu>
         <EnlaceMenu href="/cuenta">Cuenta</EnlaceMenu>
