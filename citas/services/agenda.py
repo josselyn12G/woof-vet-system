@@ -122,6 +122,26 @@ class AgendaService:
         return turnos
 
     @staticmethod
+    def proximos_turnos(servicio, desde, dias=3, hasta_dias=30):
+        """
+        Los primeros días con turnos libres a partir de esa fecha: [(fecha, turnos_del_dia), ...]. Se deja de buscar al
+        encontrar esa cantidad de días o al pasar un mes.
+        """
+        fechas = (
+            HorarioVeterinario.objects
+            .filter(veterinario__in=AgendaService.veterinarios_que_atienden(servicio),
+                    fecha__range=(desde, desde + timedelta(days=hasta_dias)))
+            .order_by('fecha').values_list('fecha', flat=True).distinct()
+        )
+        encontrados = []
+        for fecha in fechas:
+            if turnos := AgendaService.turnos_del_dia(servicio, fecha):
+                encontrados.append((fecha, turnos))
+            if len(encontrados) == dias:
+                break
+        return encontrados
+
+    @staticmethod
     def agendar(mascota, veterinario, servicio, inicio, motivo='', sintomas=''):
         """
         Crea la cita ya confirmada, o lanza ValidationError si el turno no es válido.

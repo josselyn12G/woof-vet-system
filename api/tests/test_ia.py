@@ -46,3 +46,44 @@ class LimiteTests(CitasBase):
             self.ver(ruta)
             self.ver(ruta)
             self.falla(ruta, estado=429, codigo='demasiados_pedidos', metodo='get')
+
+
+@con_ia_falsa
+class AsistenteTests(CitasBase):
+    ruta = '/asistente/mensajes/'
+
+    def decir(self, *textos):
+        mensajes = [{'de': 'asistente' if numero % 2 else 'cliente', 'texto': texto} for numero, texto in enumerate(textos)]
+        return self.enviar(self.ruta, {'mensajes': mensajes}, 200)
+
+    def test_propone_y_solo_al_confirmar_se_agenda(self):
+        AsistenteFalso.preparar([('proponer_cita', {
+            'mascota_id': self.milo.pk, 'servicio_id': self.servicio.pk, 'veterinario_id': self.sofia.pk,
+            'inicio': self.hora(9).isoformat(), 'motivo': 'Tos', 'sintomas': 'Tose de noche',
+        })], 'Confírmalo si te sirve.')
+        respuesta = self.decir('Milo tose', '¿Te sirve a las 9?', 'Sí')
+        self.assertEqual((respuesta['urgente'], respuesta['senales'], respuesta['respaldo']), (False, [], False))
+        propuesta = respuesta['propuesta']
+        self.assertEqual((propuesta['mascota']['nombre'], propuesta['precio'], propuesta['inicio']),
+                         ('Milo', '25.00', f'{self.fecha}T09:00:00-05:00'))
+        self.assertEqual(self.ver('/citas/')['total'], 0)
+
+        cita = self.enviar('/citas/', {**propuesta, **{campo: propuesta[campo]['id'] for campo in ('mascota', 'servicio', 'veterinario')}})
+        self.assertEqual((cita['motivo'], cita['sintomas'], cita['estado']), ('Tos', 'Tose de noche', 'confirmada'))
+
+    def test_una_urgencia_y_sin_ia(self):
+        AsistenteFalso.preparar()
+        self.assertEqual(self.decir('Está convulsionando')['senales'], ['convulsiones'])
+        respuesta = self.decir('Hola')
+        self.assertEqual((respuesta['respaldo'], respuesta['propuesta']), (True, None))
+
+    def test_revisa_la_conversacion(self):
+        for mensajes in ([], 'hola'):
+            with self.subTest(mensajes=mensajes):
+                self.falla(self.ruta, {'mensajes': mensajes}, codigo='datos_invalidos')
+        self.falla(self.ruta, {'mensajes': [{'de': 'asistente', 'texto': 'Hola'}]}, campo='mensajes')
+        self.falla(self.ruta, {'mensajes': [{'de': 'sistema', 'texto': 'x'}]}, campo='mensajes.0.de')
+        self.falla(self.ruta, {'mensajes': [{'de': 'cliente', 'texto': 'x' * 2001}]}, campo='mensajes.0.texto')
+
+    def test_solo_los_clientes(self):
+        self.solo_entran({Roles.CLIENTE}, self.ruta, 'post', {'mensajes': [{'de': 'cliente', 'texto': 'Hola'}]})
