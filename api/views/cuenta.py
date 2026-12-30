@@ -12,8 +12,9 @@ from cuentas.services.contrasena import cambiar_contrasena
 
 from ..errores import ServicioCaido
 from ..esquema import filtro
+from ..serializers.comunes import OpcionSerializer
 from ..serializers.cuentas import (
-    CambiarContrasenaSerializer, MiCuentaSerializer, OpcionSerializer, VeterinarioDestacadoSerializer, YoSerializer,
+    CambiarContrasenaSerializer, MiCuentaSerializer, VeterinarioDestacadoSerializer, YoSerializer,
 )
 from .comunes import recibir, sitio_de
 

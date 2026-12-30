@@ -4,18 +4,14 @@ from rest_framework import serializers
 from cuentas.models import Ciudad, PerfilVeterinario, Usuario
 from cuentas.services.usuarios import ROLES_CONTRATABLES
 
+from .comunes import OpcionSerializer
+
 
 class ContrasenaField(serializers.CharField):
     """Una contraseña: nunca sale en una respuesta y se respeta tal cual se escribió, con sus espacios."""
 
     def __init__(self, **kwargs):
         super().__init__(write_only=True, trim_whitespace=False, style={'input_type': 'password'}, **kwargs)
-
-
-class OpcionSerializer(serializers.Serializer):
-    """Una opción de un desplegable."""
-    id = serializers.IntegerField()
-    nombre = serializers.CharField()
 
 
 class UbicacionSerializer(serializers.ModelSerializer):

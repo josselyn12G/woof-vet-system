@@ -31,6 +31,11 @@ class GestionaLaClinica(RolPermitido):
     roles = ROLES_DE_GESTION
 
 
+class ClienteOSuperadmin(RolPermitido):
+    """El dueño con sus mascotas y el superadministrador con las de todos."""
+    roles = (Roles.CLIENTE, Roles.SUPERADMIN)
+
+
 class EsSuperadmin(RolPermitido):
     """Solo el superadministrador."""
     roles = (Roles.SUPERADMIN,)

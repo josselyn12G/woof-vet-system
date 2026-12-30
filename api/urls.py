@@ -9,7 +9,7 @@ from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.permissions import AllowAny
 
-from .views import acceso, base, cuenta, usuarios
+from .views import acceso, base, cuenta, mascotas, usuarios
 
 app_name = 'api'
 
@@ -37,6 +37,13 @@ v1 = [
     path('equipo/<int:pk>/', usuarios.PersonaView.as_view(), name='persona'),
     path('equipo/<int:pk>/contrasena/', usuarios.ContrasenaDePersonaView.as_view(), name='persona_contrasena'),
     path('equipo/<int:pk>/estado/', usuarios.EstadoDePersonaView.as_view(), name='persona_estado'),
+    path('mascotas/', mascotas.MascotasView.as_view(), name='mascotas'),
+    path('mascotas/<int:pk>/', mascotas.MascotaView.as_view(), name='mascota'),
+    path('mascotas/<int:pk>/foto/', mascotas.FotoDeMascotaView.as_view(), name='mascota_foto'),
+    path('especies/', mascotas.EspeciesView.as_view(), name='especies'),
+    path('especies/<int:pk>/', mascotas.EspecieView.as_view(), name='especie'),
+    path('razas/', mascotas.RazasView.as_view(), name='razas'),
+    path('razas/<int:pk>/', mascotas.RazaView.as_view(), name='raza'),
 ]
 
 urlpatterns = [
