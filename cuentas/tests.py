@@ -1063,7 +1063,7 @@ class RecuperarContrasenaTests(TestCase):
         salido, sin error 500 ni pistas de qué correos tienen cuenta.
         """
         with patch('django.core.mail.EmailMultiAlternatives.send', side_effect=OSError('SMTP caído')), \
-                self.assertLogs('cuentas.forms.acceso', level='ERROR'):
+                self.assertLogs('cuentas.services.contrasena', level='ERROR'):
             respuesta = self.pedir_enlace()
         self.assertRedirects(respuesta, reverse('cuentas:recuperar_enviado'))
 

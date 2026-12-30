@@ -30,6 +30,12 @@ CODIGOS = {
 }
 
 
+class ServicioCaido(exceptions.APIException):
+    """503: falló un servicio externo (el correo, la IA) y la persona puede intentarlo más tarde."""
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_code = 'servicio_caido'
+
+
 def cuerpo(codigo, mensaje, campos=None):
     """El JSON de un error."""
     return {'codigo': codigo, 'mensaje': mensaje, 'campos': campos or {}}
@@ -72,7 +78,7 @@ def de_django(error):
         return de_validacion(campos)
     if isinstance(error, Conflicto):
         return de_validacion({SIN_CAMPO: error.messages}, error.code, status.HTTP_409_CONFLICT)
-    return de_validacion({SIN_CAMPO: error.messages})
+    return de_validacion({SIN_CAMPO: error.messages}, getattr(error, 'code', None) or 'datos_invalidos')
 
 
 def responder_error(error, contexto):
@@ -92,7 +98,7 @@ def responder_error(error, contexto):
         respuesta.data = de_validacion(aplanar(respuesta.data)).data
         return respuesta
 
-    codigo, mensaje = CODIGOS.get(type(error), (error.default_code, str(error.detail)))
+    codigo, mensaje = CODIGOS.get(type(error)) or (error.get_codes(), str(error.detail))
     if isinstance(error, exceptions.PermissionDenied) and str(error.detail).startswith('CSRF'):
         codigo, mensaje = 'csrf', 'La página venció. Vuelve a cargarla e inténtalo de nuevo.'
     respuesta.data = cuerpo(codigo, mensaje)

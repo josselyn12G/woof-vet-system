@@ -257,6 +257,10 @@ SPECTACULAR_SETTINGS = {
     'SERVE_INCLUDE_SCHEMA': False,
     'SCHEMA_PATH_PREFIX': r'/api/v1',
     'COMPONENT_SPLIT_REQUEST': True,
+    'ENUM_NAME_OVERRIDES': {
+        'RolEnum': 'cuentas.models.Roles',
+        'RolDelEquipoEnum': 'cuentas.services.usuarios.ROLES_CONTRATABLES',
+    },
     'SWAGGER_UI_SETTINGS': {'persistAuthorization': True, 'displayRequestDuration': True},
 }
 
