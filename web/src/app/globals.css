@@ -1,49 +1,56 @@
+/* Identidad de Woof: los mismos valores que static/css/woof.css de Django */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  /* Colores de la marca */
+  --woof-marca: #ee9a35;
+  --woof-marca-hover: #c46a0a;
+  --woof-marron: #573f33;
+  --woof-marron-oscuro: #3b2a22;
+  --woof-gris-calido: #85746b;
+  --woof-noche: #1f1714;
+  --woof-naranja-100: #fdebd3;
+  --woof-ambar-400: #fbc164;
+  --woof-fondo-suave: #fafaf9;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+  --woof-radio: 1.5rem;
+  --woof-sombra: 0 6px 20px rgba(87, 63, 51, 0.07);
 
-html {
-  height: 100%;
-}
-
-html,
-body {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-body {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  /* --font-montserrat la crea next/font en layout.tsx */
+  --woof-fuente-titulos: var(--font-montserrat), system-ui, sans-serif;
+  --woof-fuente-texto: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 * {
   box-sizing: border-box;
-  padding: 0;
   margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100dvh;
+  background: #fff;
+  color: var(--woof-marron-oscuro);
+  font: 1.0625rem/1.6 var(--woof-fuente-texto);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--woof-fuente-titulos);
+  color: var(--woof-marron);
+  font-weight: 800;
+  line-height: 1.15;
 }
 
 a {
-  color: inherit;
-  text-decoration: none;
+  color: var(--woof-marca);
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
+a:hover {
+  color: var(--woof-marca-hover);
+}
+
+:focus-visible {
+  outline: 3px solid var(--woof-marca);
+  outline-offset: 2px;
 }
