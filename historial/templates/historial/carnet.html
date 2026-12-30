@@ -22,9 +22,9 @@
     <button type="button" class="boton-panel" data-abrir-carnet-aqui><i class="bi bi-journal-medical" aria-hidden="true"></i>Abrir el carnet</button>
   </section>
 
-  {% include 'mascotas/_carnet_popup.html' with abrir_al_cargar=True %}
+  {% include 'historial/_carnet_popup.html' with abrir_al_cargar=True %}
 {% endblock %}
 
 {% block panel_scripts %}
-  {% include 'mascotas/_carnet_scripts.html' %}
+  {% include 'historial/_carnet_scripts.html' %}
 {% endblock %}
