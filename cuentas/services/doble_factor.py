@@ -3,12 +3,15 @@ El login en dos pasos: el código de 6 dígitos que llega al correo y el «login
 
 Quien ya tiene la contraseña no puede probar códigos sin fin: pasados MAX_INTENTOS_CODIGO se cancela el login
 a medias y tiene que volver a poner la contraseña, que manda un código nuevo.
+
+Estas funciones no conocen la petición: reciben la sesión, que para ellas es un diccionario donde guardar datos
+simples. Iniciar la sesión de verdad (login) es tarea de quien las llama, sea una vista del sitio o del API.
 """
 import logging
 import secrets
 import time
 
-from django.contrib.auth import get_user_model, login
+from django.contrib.auth import get_user_model
 
 from .correo import FALLAS_DEL_CORREO, crear_correo
 from .verificacion import marcar_verificado
@@ -28,7 +31,7 @@ def generar_codigo():
     return f'{codigo:06d}'
 
 
-def enviar_codigo(request, usuario):
+def enviar_codigo(sesion, usuario):
     """
     Genera un código, lo guarda en la sesión con su vencimiento y lo envía al correo del usuario.
     Devuelve True si el correo salió.
@@ -41,22 +44,22 @@ def enviar_codigo(request, usuario):
     """
     codigo = generar_codigo()
     vence = time.time() + MINUTOS_VALIDEZ * 60
-    request.session['codigo_2fa'] = codigo
-    request.session['codigo_2fa_vence'] = vence
-    request.session['codigo_2fa_intentos'] = 0
+    sesion['codigo_2fa'] = codigo
+    sesion['codigo_2fa_vence'] = vence
+    sesion['codigo_2fa_intentos'] = 0
 
     try:
         crear_correo(usuario, 'Tu código de acceso a Woof', 'cuentas/correos/codigo',
                      {'codigo': codigo, 'minutos': MINUTOS_VALIDEZ}).send()
     except FALLAS_DEL_CORREO:
         registro.exception('No se pudo enviar el código de acceso a %s', usuario.email)
-        request.session.pop('codigo_2fa', None)
-        request.session.pop('codigo_2fa_vence', None)
+        sesion.pop('codigo_2fa', None)
+        sesion.pop('codigo_2fa_vence', None)
         return False
     return True
 
 
-def verificar_codigo(request, codigo_escrito):
+def verificar_codigo(sesion, codigo_escrito):
     """
     Devuelve True si el código es correcto y no venció. Si es correcto, lo borra de la sesión para que no se
     pueda usar dos veces.
@@ -64,27 +67,27 @@ def verificar_codigo(request, codigo_escrito):
     Cada intento se cuenta. Pasados MAX_INTENTOS_CODIGO se cancela el login a medias (hay_login_pendiente()
     pasa a ser False) y la vista manda a la persona de vuelta al login.
     """
-    intentos = request.session.get('codigo_2fa_intentos', 0) + 1
-    request.session['codigo_2fa_intentos'] = intentos
+    intentos = sesion.get('codigo_2fa_intentos', 0) + 1
+    sesion['codigo_2fa_intentos'] = intentos
     if intentos > MAX_INTENTOS_CODIGO:
-        cancelar_login_pendiente(request)
+        cancelar_login_pendiente(sesion)
         return False
 
-    codigo_guardado = request.session.get('codigo_2fa')
-    vence = request.session.get('codigo_2fa_vence', 0)
+    codigo_guardado = sesion.get('codigo_2fa')
+    vence = sesion.get('codigo_2fa_vence', 0)
     if not codigo_guardado or time.time() > vence:
         return False
 
     if not secrets.compare_digest(codigo_escrito.strip(), codigo_guardado):
         return False
 
-    del request.session['codigo_2fa']
-    del request.session['codigo_2fa_vence']
-    del request.session['codigo_2fa_intentos']
+    del sesion['codigo_2fa']
+    del sesion['codigo_2fa_vence']
+    del sesion['codigo_2fa_intentos']
     return True
 
 
-def iniciar_login_pendiente(request, usuario, siguiente):
+def iniciar_login_pendiente(sesion, usuario, siguiente):
     """
     Primer paso: recuerda en la sesión quién pasó la contraseña y a dónde iba, y le envía el código.
     Devuelve False si el código no salió: entonces no queda ningún login a medias en la sesión.
@@ -92,34 +95,33 @@ def iniciar_login_pendiente(request, usuario, siguiente):
     La sesión se guarda en JSON, por eso se guarda el pk del usuario y no el objeto. siguiente es a dónde ir al
     terminar (respeta ?next=).
     """
-    request.session['pre_2fa_user'] = usuario.pk
-    request.session['pre_2fa_next'] = siguiente
-    if enviar_codigo(request, usuario):
+    sesion['pre_2fa_user'] = usuario.pk
+    sesion['pre_2fa_next'] = siguiente
+    if enviar_codigo(sesion, usuario):
         return True
-    cancelar_login_pendiente(request)
+    cancelar_login_pendiente(sesion)
     return False
 
 
-def completar_login(request):
-    """Segundo paso, con el código ya verificado: inicia la sesión y devuelve a dónde ir.
+def completar_login(sesion):
+    """Segundo paso, con el código ya verificado: devuelve (usuario, a dónde ir) para que la vista lo deje entrar.
 
     Los datos se sacan de la sesión antes del login(), que cambia la llave de la sesión por seguridad. Como el
     código llegó a su correo, el correo queda verificado.
     """
-    pk = request.session.pop('pre_2fa_user')
-    siguiente = request.session.pop('pre_2fa_next', '/')
+    pk = sesion.pop('pre_2fa_user')
+    siguiente = sesion.pop('pre_2fa_next', '/')
     usuario = get_user_model().objects.get(pk=pk)
     marcar_verificado(usuario)
-    login(request, usuario)
-    return siguiente
+    return usuario, siguiente
 
 
-def hay_login_pendiente(request):
+def hay_login_pendiente(sesion):
     """True si alguien pasó la contraseña y su código todavía no vence."""
-    return bool(request.session.get('pre_2fa_user')) and time.time() <= request.session.get('codigo_2fa_vence', 0)
+    return bool(sesion.get('pre_2fa_user')) and time.time() <= sesion.get('codigo_2fa_vence', 0)
 
 
-def cancelar_login_pendiente(request):
+def cancelar_login_pendiente(sesion):
     """Borra el "login a medias": quién pasó la contraseña, a dónde iba y su código."""
     for clave in ('pre_2fa_user', 'pre_2fa_next', 'codigo_2fa', 'codigo_2fa_vence', 'codigo_2fa_intentos'):
-        request.session.pop(clave, None)
+        sesion.pop(clave, None)
