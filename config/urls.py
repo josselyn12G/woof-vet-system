@@ -9,4 +9,5 @@ urlpatterns = [
     path('citas/', include('citas.urls')),
     path('historial/', include('historial.urls')),
     path('notificaciones/', include('notificaciones.urls')),
+    path('api/', include('api.urls')),
 ]

@@ -47,6 +47,11 @@ Correo
     (DJANGO_DOBLE_FACTOR=False) y los avisos por correo (DJANGO_CORREO_AVISOS=False); los avisos se siguen
     guardando y se ven en la campana del panel.
 
+API
+    La app api expone el Core en JSON (/api/v1/) con Django REST Framework y lo documenta con Swagger en
+    /api/docs/. Usa la misma cookie de sesión del sitio: el navegador nunca guarda un token. WEB_URL es la
+    dirección de la web en Next.js (https://woof.vercel.app); con ella Django acepta sus formularios (CSRF).
+
 Caché
     Los catálogos que casi no cambian se guardan en la memoria de cada proceso (compartido/cache.py). En las
     pruebas se usa DummyCache para que una prueba no vea lo que guardó otra; las pruebas del caché lo encienden
@@ -85,6 +90,9 @@ RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
 if RENDER_EXTERNAL_HOSTNAME:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 CSRF_TRUSTED_ORIGINS = [f'https://{h}' for h in ALLOWED_HOSTS]
+WEB_URL = os.environ.get('WEB_URL', '').rstrip('/')
+if WEB_URL:
+    CSRF_TRUSTED_ORIGINS.append(WEB_URL)
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 if not DEBUG:
@@ -105,12 +113,15 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'rest_framework',
+    'drf_spectacular',
     'cuentas',
     'mascotas',
     'citas',
     'historial',
     'notificaciones',
     'panel',
+    'api',
 ]
 
 MIDDLEWARE = [
@@ -224,6 +235,28 @@ if 'test' in sys.argv:
 AVISOS_EN_SEGUNDO_PLANO = 'test' not in sys.argv
 
 
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': ['api.autenticacion.SesionDeWoof'],
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+    'DEFAULT_PARSER_CLASSES': ['rest_framework.parsers.JSONParser'],
+    'DEFAULT_PAGINATION_CLASS': 'api.paginacion.Paginacion',
+    'DEFAULT_SCHEMA_CLASS': 'api.esquema.EsquemaDeWoof',
+    'EXCEPTION_HANDLER': 'api.errores.responder_error',
+    'TEST_REQUEST_DEFAULT_FORMAT': 'json',
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'API de Woof',
+    'DESCRIPTION': 'El API de la clínica veterinaria Woof: cuentas, mascotas, citas, historia clínica y asistente de IA.',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'SCHEMA_PATH_PREFIX': r'/api/v1',
+    'COMPONENT_SPLIT_REQUEST': True,
+    'SWAGGER_UI_SETTINGS': {'persistAuthorization': True, 'displayRequestDuration': True},
+}
+
+
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
@@ -235,7 +268,7 @@ LOGGING = {
     },
     'loggers': {
         **{app: {'handlers': ['consola'], 'level': 'INFO', 'propagate': False}
-           for app in ('compartido', 'cuentas', 'mascotas', 'citas', 'historial', 'notificaciones', 'panel')},
+           for app in ('compartido', 'cuentas', 'mascotas', 'citas', 'historial', 'notificaciones', 'panel', 'api')},
         'django.request': {'handlers': ['consola'], 'level': 'ERROR', 'propagate': False},
     },
 }
