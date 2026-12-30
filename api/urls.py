@@ -9,7 +9,7 @@ from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.permissions import AllowAny
 
-from .views import acceso, base, cuenta, mascotas, usuarios
+from .views import acceso, base, citas, cuenta, horarios, mascotas, usuarios
 
 app_name = 'api'
 
@@ -44,6 +44,27 @@ v1 = [
     path('especies/<int:pk>/', mascotas.EspecieView.as_view(), name='especie'),
     path('razas/', mascotas.RazasView.as_view(), name='razas'),
     path('razas/<int:pk>/', mascotas.RazaView.as_view(), name='raza'),
+    path('servicios/', horarios.ServiciosView.as_view(), name='servicios'),
+    path('servicios/<int:pk>/', horarios.ServicioView.as_view(), name='servicio'),
+    path('disponibilidad/dias/', citas.DiasDisponiblesView.as_view(), name='dias_disponibles'),
+    path('disponibilidad/horas/', citas.HorasDisponiblesView.as_view(), name='horas_disponibles'),
+    path('citas/', citas.CitasView.as_view(), name='citas'),
+    path('citas/<int:pk>/', citas.CitaView.as_view(), name='cita'),
+    path('citas/<int:pk>/cancelar/', citas.CancelarView.as_view(), name='cita_cancelar'),
+    path('citas/<int:pk>/reprogramar/', citas.ReprogramarView.as_view(), name='cita_reprogramar'),
+    path('citas/<int:pk>/resultado/', citas.ResultadoView.as_view(), name='cita_resultado'),
+    path('citas/<int:pk>/calificacion/', citas.CalificacionView.as_view(), name='cita_calificacion'),
+    path('agenda/', citas.AgendaView.as_view(), name='agenda'),
+    path('pacientes/', citas.PacientesView.as_view(), name='pacientes'),
+    path('horarios/', horarios.HorariosView.as_view(), name='horarios'),
+    path('horarios/<int:pk>/', horarios.HorarioView.as_view(), name='horario'),
+    path('horarios/copiar/', horarios.CopiarSemanaView.as_view(), name='horario_copiar'),
+    path('horarios/servicios/', horarios.ServiciosQueAtiendeView.as_view(), name='horario_servicios'),
+    path('horarios/clinica/', horarios.HorariosDeLaClinicaView.as_view(), name='horarios_clinica'),
+    path('veterinarios/', horarios.VeterinariosView.as_view(), name='veterinarios'),
+    path('veterinarios/<int:pk>/', horarios.VeterinarioView.as_view(), name='veterinario'),
+    path('calificaciones/', horarios.CalificacionesView.as_view(), name='calificaciones'),
+    path('calificaciones/resumen/', horarios.ResumenDeCalificacionesView.as_view(), name='calificaciones_resumen'),
 ]
 
 urlpatterns = [

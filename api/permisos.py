@@ -4,7 +4,7 @@ REST Framework. Sin sesión responde 401; con otro rol, 403.
 """
 from rest_framework.permissions import IsAuthenticated
 
-from cuentas.models import ROLES_DE_GESTION, Roles
+from cuentas.models import ROLES_DE_GESTION, ROLES_DEL_PERSONAL, Roles
 
 
 class RolPermitido(IsAuthenticated):
@@ -24,6 +24,21 @@ class EsCliente(RolPermitido):
 class EsVeterinario(RolPermitido):
     """Solo el veterinario."""
     roles = (Roles.VETERINARIO,)
+
+
+class VeterinarioOSuperadmin(RolPermitido):
+    """El veterinario con su horario y el superadministrador con el de cualquiera."""
+    roles = (Roles.VETERINARIO, Roles.SUPERADMIN)
+
+
+class VeterinarioOGestion(RolPermitido):
+    """El personal de la clínica."""
+    roles = ROLES_DEL_PERSONAL
+
+
+class ClienteOGestion(RolPermitido):
+    """El dueño con lo suyo y la administración con todo."""
+    roles = (Roles.CLIENTE, *ROLES_DE_GESTION)
 
 
 class GestionaLaClinica(RolPermitido):
