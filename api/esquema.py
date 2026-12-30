@@ -6,12 +6,18 @@ privado, 404 si la URL lleva un id), así no se repiten en cada vista.
 """
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from drf_spectacular.openapi import AutoSchema
+from drf_spectacular.utils import OpenApiParameter
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 
 ETIQUETAS = {
     'auth': 'Acceso', 'yo': 'Mi cuenta', 'ubicacion': 'Ubicación', 'usuarios': 'Usuarios', 'equipo': 'Equipo',
 }
+
+
+def filtro(nombre, descripcion, tipo=str, opciones=None, obligatorio=False):
+    """Un parámetro de la URL (?q=firulais) para la documentación."""
+    return OpenApiParameter(nombre, tipo, description=descripcion, enum=opciones, required=obligatorio)
 
 
 class ErrorSerializer(serializers.Serializer):

@@ -9,12 +9,34 @@ from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.permissions import AllowAny
 
-from .views import base
+from .views import acceso, base, cuenta, usuarios
 
 app_name = 'api'
 
 v1 = [
     path('salud/', base.SaludView.as_view(), name='salud'),
+    path('auth/csrf/', acceso.CsrfView.as_view(), name='csrf'),
+    path('auth/login/', acceso.LoginView.as_view(), name='login'),
+    path('auth/codigo/', acceso.CodigoView.as_view(), name='codigo'),
+    path('auth/logout/', acceso.LogoutView.as_view(), name='logout'),
+    path('auth/registro/', acceso.RegistroView.as_view(), name='registro'),
+    path('auth/correo/', acceso.VerificarCorreoView.as_view(), name='verificar_correo'),
+    path('auth/contrasena/recuperar/', acceso.RecuperarContrasenaView.as_view(), name='recuperar_contrasena'),
+    path('auth/contrasena/nueva/', acceso.ContrasenaNuevaView.as_view(), name='contrasena_nueva'),
+    path('yo/', cuenta.YoView.as_view(), name='yo'),
+    path('yo/contrasena/', cuenta.MiContrasenaView.as_view(), name='mi_contrasena'),
+    path('yo/correo/', cuenta.ReenviarVerificacionView.as_view(), name='reenviar_verificacion'),
+    path('ubicacion/paises/', cuenta.PaisesView.as_view(), name='paises'),
+    path('ubicacion/provincias/', cuenta.ProvinciasView.as_view(), name='provincias'),
+    path('ubicacion/ciudades/', cuenta.CiudadesView.as_view(), name='ciudades'),
+    path('veterinarios/destacados/', cuenta.VeterinariosDestacadosView.as_view(), name='veterinarios_destacados'),
+    path('usuarios/', usuarios.UsuariosView.as_view(), name='usuarios'),
+    path('usuarios/reporte/', usuarios.ReporteUsuariosView.as_view(), name='reporte_usuarios'),
+    path('usuarios/<int:pk>/', usuarios.UsuarioView.as_view(), name='usuario'),
+    path('equipo/', usuarios.EquipoView.as_view(), name='equipo'),
+    path('equipo/<int:pk>/', usuarios.PersonaView.as_view(), name='persona'),
+    path('equipo/<int:pk>/contrasena/', usuarios.ContrasenaDePersonaView.as_view(), name='persona_contrasena'),
+    path('equipo/<int:pk>/estado/', usuarios.EstadoDePersonaView.as_view(), name='persona_estado'),
 ]
 
 urlpatterns = [
