@@ -1,24 +1,12 @@
-"""La cita: la reserva de un servicio para una mascota con un veterinario, y sus estados."""
+"""La cita: la reserva de un servicio para una mascota con un veterinario."""
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
 from cuentas.models import Roles
 
+from .estados import ESTADOS, EstadoCita
 from .servicio import Servicio
-
-
-class EstadoCita(models.TextChoices):
-    """
-    Estados por los que pasa una cita.
-
-    Nace confirmada y termina atendida, no asistió o cancelada.
-    Solo una cita cancelada libera su horario para otro cliente.
-    """
-    CONFIRMADA = 'confirmada', 'Confirmada'
-    ATENDIDA = 'atendida', 'Atendida'
-    NO_ASISTIO = 'no_asistio', 'No asistió'
-    CANCELADA = 'cancelada', 'Cancelada'
 
 
 class Cita(models.Model):
@@ -64,6 +52,11 @@ class Cita(models.Model):
                 name='cita_unica_por_veterinario_y_hora',
             ),
         ]
+
+    @property
+    def situacion(self):
+        """Qué se puede hacer con la cita según su estado (patrón State, en estados.py)."""
+        return ESTADOS[self.estado](self)
 
     def __str__(self):
         inicio = timezone.localtime(self.inicio)

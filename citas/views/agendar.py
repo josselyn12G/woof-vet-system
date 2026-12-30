@@ -164,7 +164,6 @@ class MisCitasView(ClienteRequeridoMixin, TemplateView):
             'mascotas': mascotas,
             'mascota_elegida': elegida,
             'hoy': timezone.localdate(),
-            'ahora': timezone.now(),
             'promedio_dado': CalificacionService.promedio_dado_por(self.request.user),
             'estrellas': sorted(TEXTO_ESTRELLAS.items(), reverse=True),
         })

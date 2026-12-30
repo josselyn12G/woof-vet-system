@@ -38,7 +38,8 @@ def primer_inicio_permitido():
 class AgendaService:
     """
     Reglas del Core: qué turnos están libres, cómo se agenda, se reprograma, se cancela y se cierra una cita.
-    Calificar una cita es otra responsabilidad y vive en CalificacionService.
+    Calificar una cita es otra responsabilidad y vive en CalificacionService. Qué permite cada estado de la cita lo
+    dicen sus clases (citas/models/estados.py); aquí se guarda, se bloquea y se avisa.
 
     Las vistas solo llaman a estos métodos; así la lógica del negocio vive en un solo lugar
     y se puede probar sin pasar por formularios ni plantillas.
@@ -169,12 +170,7 @@ class AgendaService:
 
         Una cita atendida, no asistida o ya cancelada no se puede cancelar.
         """
-        if cita.estado != EstadoCita.CONFIRMADA:
-            raise ValidationError('Solo se puede cancelar una cita confirmada.')
-        if cita.inicio <= timezone.now():
-            raise ValidationError('La cita ya empezó; no se puede cancelar.')
-
-        cita.estado = EstadoCita.CANCELADA
+        cita.situacion.cancelar()
         cita.save(update_fields=['estado'])
         anunciar_al_confirmar(cita_cancelada, cita, cancelada_por=cancelada_por, motivo=motivo)
         return cita
@@ -182,7 +178,7 @@ class AgendaService:
     @staticmethod
     def se_puede_reprogramar(cita):
         """Solo una cita confirmada que todavía no empieza (igual que para cancelarla)."""
-        return cita.estado == EstadoCita.CONFIRMADA and cita.inicio > timezone.now()
+        return cita.situacion.se_puede_mover
 
     @staticmethod
     def dias_para_reprogramar(cita, anio, mes):
@@ -218,8 +214,7 @@ class AgendaService:
             get_user_model().objects.select_for_update().get(pk=cita.veterinario_id)
             cita = Cita.objects.select_for_update().select_related('servicio', 'veterinario').get(pk=cita.pk)
 
-            if not AgendaService.se_puede_reprogramar(cita):
-                raise ValidationError('Solo se puede reprogramar una cita confirmada que todavía no empieza.')
+            cita.situacion.exigir_que_se_pueda_mover()
             if nuevo_inicio == cita.inicio:
                 raise ValidationError('Esa ya es la hora de la cita. Elige otra.')
             if not cita.servicio.activo:
@@ -233,8 +228,7 @@ class AgendaService:
                 raise turno_ocupado()
 
             inicio_anterior = cita.inicio
-            cita.inicio = nuevo_inicio
-            cita.fin = nuevo_inicio + timedelta(minutes=cita.servicio.duracion_min)
+            cita.situacion.reprogramar(nuevo_inicio, nuevo_inicio + timedelta(minutes=cita.servicio.duracion_min))
             try:
                 cita.save(update_fields=['inicio', 'fin'])
             except IntegrityError:
@@ -249,13 +243,6 @@ class AgendaService:
 
         Solo se cierra una cita confirmada que ya empezó: antes de su hora no se sabe si la mascota llegó.
         """
-        if estado not in (EstadoCita.ATENDIDA, EstadoCita.NO_ASISTIO):
-            raise ValidationError('Ese resultado no es válido.')
-        if cita.estado != EstadoCita.CONFIRMADA:
-            raise ValidationError('Esta cita ya fue cerrada o cancelada.')
-        if cita.inicio > timezone.now():
-            raise ValidationError('La cita todavía no empieza.')
-
-        cita.estado = estado
+        cita.situacion.cerrar(estado)
         cita.save(update_fields=['estado'])
         return cita
