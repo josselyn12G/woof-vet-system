@@ -21,6 +21,7 @@ from citas.eventos import anunciar_al_confirmar, cita_agendada, en_silencio
 from citas.models import Cita, EstadoCita
 from citas.services import AgendaService
 from citas.tests import crear_horario, crear_servicio, crear_veterinario
+from compartido.correo import CorreoFalso
 from cuentas.models import Roles
 from historial.models import Vacuna, VacunaAplicada
 from mascotas.tests import crear_mascota, crear_usuario
@@ -430,6 +431,32 @@ class PanelDeLaCampanaTests(TestCase):
         self.assertNotContains(self.client.get(reverse('notificaciones:panel')), 'De Luis')
         self.client.logout()
         self.assertEqual(self.client.get(reverse('notificaciones:panel')).status_code, 302)
+
+
+@override_settings(SERVIDOR_DE_CORREO='compartido.correo.CorreoFalso')
+class OtroServidorDeCorreoTests(TestCase):
+    """Los avisos dependen de la interfaz del correo: se cambia Gmail por otro sin tocar NotificacionService."""
+
+    def avisar(self):
+        inicio = timezone.now() + timedelta(days=2)
+        cita = Cita.objects.create(
+            mascota=crear_mascota(crear_usuario('ana')), veterinario=crear_veterinario(), servicio=crear_servicio(),
+            inicio=inicio, fin=inicio + timedelta(minutes=30), precio=Decimal('25.00'),
+        )
+        return NotificacionService.cita_agendada(cita)
+
+    def test_los_avisos_salen_por_el_servidor_configurado(self):
+        CorreoFalso.reiniciar()
+        self.avisar()
+        self.assertEqual([correo.para for correo in CorreoFalso.enviados], ['ana@woof.ec', 'sofia@woof.ec'])
+        self.assertEqual(mail.outbox, [])
+
+    def test_si_ese_servidor_falla_el_aviso_queda_para_reintentar(self):
+        CorreoFalso.reiniciar(caido=True)
+        self.addCleanup(CorreoFalso.reiniciar)
+        with self.assertLogs('notificaciones.services.avisos', level='ERROR'):
+            avisos = self.avisar()
+        self.assertEqual([(aviso.correo_enviado, aviso.intentos_correo) for aviso in avisos], [(False, 1)] * 2)
 
 
 class EventosDeCitasTests(TestCase):

@@ -7,7 +7,9 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
-from .correo import FALLAS_DEL_CORREO, enviar_correo_con_enlace
+from compartido.correo import CorreoNoEnviado
+
+from .correo import enviar_correo_con_enlace
 
 registro = logging.getLogger(__name__)
 
@@ -50,7 +52,7 @@ def enviar_verificacion(request, usuario):
             aviso='El enlace vence en 3 días. Si no creaste una cuenta en Woof, ignora este correo.',
         )
         return True
-    except FALLAS_DEL_CORREO:
+    except CorreoNoEnviado:
         registro.exception('No se pudo enviar la verificación del correo a %s', usuario.email)
         return False
 

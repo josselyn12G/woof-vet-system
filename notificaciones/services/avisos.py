@@ -5,7 +5,7 @@ Los avisos de las citas: cada uno se guarda como Notificacion (la campana del pa
 - El recordatorio de 24 horas lo manda el comando enviar_recordatorios.
 - El mismo comando avisa al dueño una semana antes de la próxima dosis de cada vacuna.
 
-Patrón fallback (como en «Mining microservice design patterns», SoCC 2022): el correo (Gmail por SMTP) es un
+Patrón fallback (como en «Mining microservice design patterns», SoCC 2022): el correo es un
 servicio externo que puede fallar. El aviso se guarda primero en la base, así que si el correo no sale la persona
 igual lo ve en la campana (el plan B). El comando enviar_recordatorios reintenta esos correos más tarde, como
 máximo MAX_INTENTOS_CORREO veces y nunca al instante: el artículo advierte que reintentar enseguida contra el
@@ -34,7 +34,8 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from citas.models import Cita, EstadoCita
-from cuentas.services.correo import FALLAS_DEL_CORREO, crear_correo
+from compartido.correo import CorreoNoEnviado
+from cuentas.services.correo import enviar_correo
 from historial.models import VacunaAplicada
 
 from ..models import Notificacion, TipoNotificacion
@@ -111,11 +112,10 @@ class NotificacionService:
             return False
         notificacion.intentos_correo += 1
 
-        correo = crear_correo(notificacion.usuario, f'Woof · {notificacion.get_tipo_display()}',
-                              'notificaciones/correos/notificacion', {'notificacion': notificacion})
         try:
-            correo.send()
-        except FALLAS_DEL_CORREO:
+            enviar_correo(notificacion.usuario, f'Woof · {notificacion.get_tipo_display()}',
+                          'notificaciones/correos/notificacion', {'notificacion': notificacion})
+        except CorreoNoEnviado:
             registro.exception('No se pudo enviar la notificación %s a %s (intento %s de %s)', notificacion.pk,
                                notificacion.usuario.email, notificacion.intentos_correo, MAX_INTENTOS_CORREO)
             return False

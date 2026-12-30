@@ -42,6 +42,7 @@ Autenticación
     a la portada de su rol.
 
 Correo
+    SERVIDOR_DE_CORREO es la clase que envía los correos (compartido/correo.py); el Core no sabe cuál es.
     Gmail por SMTP con las credenciales del .env, y se deja de esperar al servidor a los 10 segundos para que la
     página no se quede colgada. Render (plan gratis) bloquea el SMTP, así que allá se apagan el doble factor
     (DJANGO_DOBLE_FACTOR=False) y los avisos por correo (DJANGO_CORREO_AVISOS=False); los avisos se siguen
@@ -214,6 +215,9 @@ LOGOUT_REDIRECT_URL = 'cuentas:inicio'
 
 DOBLE_FACTOR = os.environ.get('DJANGO_DOBLE_FACTOR', 'True') == 'True'
 CORREO_AVISOS = os.environ.get('DJANGO_CORREO_AVISOS', 'True') == 'True'
+
+SERVIDOR_DE_CORREO = 'compartido.correo.CorreoGmail'
+PROVEEDORES_DE_IDENTIDAD = {}
 
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.gmail.com'
