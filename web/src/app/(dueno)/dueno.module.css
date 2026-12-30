@@ -1,0 +1,60 @@
+/* Celular primero: el menú va fijo abajo, como en una app */
+.zona {
+  min-height: 100dvh;
+  background: var(--woof-fondo-suave);
+}
+
+.cabecera {
+  display: flex;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  background: #fff;
+}
+
+.contenido {
+  padding: 1.5rem 1rem 6rem; /* el espacio de abajo evita que el menú tape el final */
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.menu {
+  position: fixed;
+  inset: auto 0 0 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.25rem;
+  padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+  background: #fff;
+  box-shadow: 0 -4px 20px rgba(87, 63, 51, 0.08);
+}
+
+/* Computador: el menú sube junto al logo */
+@media (min-width: 768px) {
+  .zona {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .cabecera {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .menu {
+    position: static;
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    justify-content: flex-end;
+    box-shadow: none;
+    padding: 0.75rem 1rem;
+  }
+
+  .contenido {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    padding-bottom: 2rem;
+  }
+}
