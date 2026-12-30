@@ -42,6 +42,13 @@ def leer_fecha(texto):
         return None
 
 
+def validar_fecha_no_pasada(fecha):
+    """No se agenda ni se publica horario en un día que ya pasó."""
+    if fecha < timezone.localdate():
+        raise ValidationError('Ese día ya pasó: elige hoy o una fecha futura.')
+    return fecha
+
+
 def rango_de_horas(tramos):
     """Primera y última hora de la grilla: de 07 a 19, estirada para que entre cada tramo (inicio, fin)."""
     inicio = min([HORA_INICIO_GRILLA] + [desde.hour for desde, _ in tramos])
@@ -97,6 +104,23 @@ class HorarioService:
         pronombre = 'la' if cantidad == 1 else 'las'
         return (f'Con este cambio, {confirmadas} fuera del bloque. '
                 f'Reprográma{pronombre} o cancéla{pronombre} primero.')
+
+    @staticmethod
+    def guardar_bloque(bloque):
+        """
+        Publica un bloque nuevo o corrige uno: la fecha no puede haber pasado, no se cruza con otro (lo revisa el
+        modelo) y, si ya existía, sus citas confirmadas tienen que seguir cabiendo.
+        """
+        bloque.full_clean()
+        try:
+            validar_fecha_no_pasada(bloque.fecha)
+        except ValidationError as error:
+            raise ValidationError({'fecha': error.messages})
+        if bloque.pk:
+            guardado = HorarioVeterinario.objects.get(pk=bloque.pk)
+            HorarioService.validar_cambio(guardado, bloque.fecha, bloque.hora_inicio, bloque.hora_fin)
+        bloque.save()
+        return bloque
 
     @staticmethod
     def quitar_bloque(bloque):

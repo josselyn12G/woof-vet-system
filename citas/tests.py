@@ -2103,6 +2103,50 @@ class IndicadoresTests(TestCase):
         self.assertContains(respuesta, 'un año como máximo')
 
 
+class ReglasSinFormularioTests(TestCase):
+    """Los services cumplen las reglas que antes solo revisaban los formularios."""
+
+    def setUp(self):
+        self.veterinario = crear_veterinario()
+        self.hoy = timezone.localdate()
+
+    def bloque(self, inicio=time(9), fin=time(12), dias=3, **datos):
+        return HorarioVeterinario(veterinario=self.veterinario, fecha=self.hoy + timedelta(days=dias),
+                                  hora_inicio=inicio, hora_fin=fin, **datos)
+
+    def test_no_se_publica_horario_en_un_dia_que_ya_paso(self):
+        with self.assertRaises(ValidationError) as error:
+            HorarioService.guardar_bloque(self.bloque(dias=-1))
+        self.assertIn('fecha', error.exception.message_dict)
+        self.assertFalse(HorarioVeterinario.objects.exists())
+
+    def test_no_se_cruzan_los_bloques(self):
+        HorarioService.guardar_bloque(self.bloque())
+        with self.assertRaisesMessage(ValidationError, 'Se cruza con otro bloque'):
+            HorarioService.guardar_bloque(self.bloque(inicio=time(11), fin=time(13)))
+
+    def test_recortar_un_bloque_no_deja_una_cita_afuera(self):
+        bloque = HorarioService.guardar_bloque(self.bloque())
+        servicio = crear_servicio()
+        servicio.veterinarios.add(self.veterinario)
+        AgendaService.agendar(crear_mascota(crear_usuario('ana')), self.veterinario, servicio,
+                              timezone.make_aware(datetime.combine(bloque.fecha, time(11))))
+        bloque.hora_fin = time(11)
+        with self.assertRaisesMessage(ValidationError, 'quedaría fuera del bloque'):
+            HorarioService.guardar_bloque(bloque)
+
+    def test_no_se_repite_el_nombre_de_un_servicio(self):
+        crear_servicio(nombre='Vacunación')
+        with self.assertRaises(ValidationError) as error:
+            ServicioService.guardar(Servicio(nombre=' vacunación ', duracion_min=20, precio=Decimal('18')))
+        self.assertEqual(error.exception.message_dict, {'nombre': ['Ya existe un servicio con ese nombre.']})
+
+    def test_guardar_un_servicio_con_sus_veterinarios(self):
+        servicio = ServicioService.guardar(Servicio(nombre='Baño', duracion_min=20, precio=Decimal('18')),
+                                           [self.veterinario])
+        self.assertEqual(list(servicio.veterinarios.all()), [self.veterinario])
+
+
 class EjemploDelDocumentoTests(TestCase):
     """
     Casos del plan de pruebas con el ejemplo del documento: la Dra. Paredes atiende de 09:00 a 13:00 y ya tiene
