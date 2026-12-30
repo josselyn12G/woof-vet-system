@@ -8,9 +8,11 @@ source =
     historial
     notificaciones
     panel
+    api
 omit =
     */migrations/*
     */tests.py
+    */tests/*
 
 [report]
 skip_covered = True
