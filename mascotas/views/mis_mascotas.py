@@ -1,4 +1,4 @@
-"""«Mis mascotas» del cliente: listar, ver, el carnet, registrar, editar, eliminar y la foto."""
+"""«Mis mascotas» del cliente: listar, ver, registrar, editar, eliminar y la foto."""
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.messages.views import SuccessMessageMixin
@@ -6,8 +6,6 @@ from django.http import Http404, HttpResponse
 from django.urls import reverse_lazy
 from django.views import View
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
-
-from historial.services import CarnetService
 
 from ..forms import MascotaForm
 from ..mixins import FormularioMascotaMixin, MascotasDelUsuarioMixin
@@ -24,21 +22,6 @@ class MascotaDetailView(MascotasDelUsuarioMixin, DetailView):
     """La ficha de una de sus mascotas."""
     template_name = 'mascotas/detalle.html'
     context_object_name = 'mascota'
-
-
-class MascotaCarnetView(MascotasDelUsuarioMixin, DetailView):
-    """Carnet de vacunación con las vacunas que registró el veterinario: vacuna, fecha, lote,
-    veterinario, próxima dosis y si está al día, próxima o vencida. vacunas_datos alimenta el librito 3D."""
-    template_name = 'mascotas/carnet.html'
-    context_object_name = 'mascota'
-
-    def get_context_data(self, **kwargs):
-        contexto = super().get_context_data(**kwargs)
-        vacunas = CarnetService.carnet(self.object)
-        contexto['vacunas'] = vacunas
-        contexto['vacunas_datos'] = CarnetService.carnet_en_datos(vacunas)
-        contexto['id_vacunas_datos'] = f'carnet-datos-{self.object.pk}'
-        return contexto
 
 
 class MascotaCreateView(MascotasDelUsuarioMixin, FormularioMascotaMixin, SuccessMessageMixin, CreateView):

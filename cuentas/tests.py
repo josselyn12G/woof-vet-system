@@ -11,11 +11,9 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.core import mail
-from django.contrib.auth.models import AnonymousUser
-from django.contrib.sessions.middleware import SessionMiddleware
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -758,23 +756,19 @@ class DestinoDespuesDelLoginTests(TestCase):
 class ServiciosDeCuentasTests(TestCase):
     """Las reglas que salieron de las vistas, probadas directamente en los services."""
 
-    def peticion_con_sesion(self):
-        peticion = RequestFactory().get('/')
-        SessionMiddleware(lambda request: None).process_request(peticion)
-        peticion.user = AnonymousUser()
-        return peticion
-
     def test_iniciar_y_completar_el_login_en_dos_pasos(self):
-        """Iniciar envía el código al correo; completar devuelve a dónde ir y login() deja la sesión iniciada."""
+        """
+        Iniciar envía el código al correo; completar dice quién entra y a dónde va. La sesión es un diccionario
+        cualquiera: el service no necesita una petición.
+        """
         usuario = crear_usuario()
-        peticion = self.peticion_con_sesion()
-        iniciar_login_pendiente(peticion, usuario, '/mascotas/')
-        self.assertEqual(peticion.session['pre_2fa_user'], usuario.pk)
+        sesion = {}
+        iniciar_login_pendiente(sesion, usuario, '/mascotas/')
+        self.assertEqual(sesion['pre_2fa_user'], usuario.pk)
         self.assertEqual(len(mail.outbox), 1)
 
-        self.assertEqual(completar_login(peticion), '/mascotas/')
-        self.assertEqual(peticion.user, usuario)
-        self.assertNotIn('pre_2fa_user', peticion.session)
+        self.assertEqual(completar_login(sesion), (usuario, '/mascotas/'))
+        self.assertNotIn('pre_2fa_user', sesion)
 
     def test_exigir_gestion(self):
         """El administrador gestiona clientes."""

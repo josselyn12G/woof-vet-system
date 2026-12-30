@@ -81,7 +81,7 @@
                   <strong>{{ aplicada.mascota.nombre }} · {{ aplicada.vacuna.nombre }}</strong>
                   <span>{{ aplicada.fecha_aplicacion|date:'j M Y' }}{% if aplicada.lote %} · lote {{ aplicada.lote }}{% endif %}{% if aplicada.proxima_dosis %} · refuerzo {{ aplicada.proxima_dosis|date:'j M Y' }}{% endif %}</span>
                 </span>
-                <a class="hc-pastilla vet-pastilla" href="{% url 'mascotas:historial' aplicada.mascota.pk %}">Historia <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+                <a class="hc-pastilla vet-pastilla" href="{% url 'historial:historia' aplicada.mascota.pk %}">Historia <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
               </li>
             {% endfor %}
           </ul>

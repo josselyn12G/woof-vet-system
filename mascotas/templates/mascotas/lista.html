@@ -50,10 +50,10 @@
               Ver ficha completa <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
             </a>
             <div class="tarjeta-mascota__botones">
-              <a class="accion-mascota" href="{% url 'mascotas:historial' mascota.pk %}" title="Historial médico de {{ mascota.nombre }}">
+              <a class="accion-mascota" href="{% url 'historial:historia' mascota.pk %}" title="Historial médico de {{ mascota.nombre }}">
                 <i class="bi bi-clipboard2-pulse" aria-hidden="true"></i>Historial
               </a>
-              <a class="accion-mascota" href="{% url 'mascotas:carnet' mascota.pk %}" data-abrir-carnet title="Carnet de vacunación de {{ mascota.nombre }}">
+              <a class="accion-mascota" href="{% url 'historial:carnet' mascota.pk %}" data-abrir-carnet title="Carnet de vacunación de {{ mascota.nombre }}">
                 <i class="bi bi-journal-medical" aria-hidden="true"></i>Carnet
               </a>
               <a class="accion-mascota" href="{% url 'mascotas:editar' mascota.pk %}" title="Editar a {{ mascota.nombre }}">
@@ -108,5 +108,5 @@
 
 {% block panel_scripts %}
   <script src="{% static 'js/registro-mascota.js' %}" data-vista-previa="{% static 'mascotas/js/vista-previa-foto.js' %}" data-razas="{% static 'mascotas/js/razas.js' %}" defer></script>
-  {% include 'mascotas/_carnet_scripts.html' %}
+  {% include 'historial/_carnet_scripts.html' %}
 {% endblock %}

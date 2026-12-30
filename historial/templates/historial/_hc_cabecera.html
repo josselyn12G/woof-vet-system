@@ -10,9 +10,9 @@
     <div class="hc-cabecera__acciones">
       {# El carnet es una página del dueño; el personal ve las vacunas aquí mismo #}
       {% if user.es_cliente %}
-        <a class="hc-boton hc-boton--claro" href="{% url 'mascotas:carnet' mascota.pk %}"><i class="bi bi-shield-check" aria-hidden="true"></i>Carnet de vacunas</a>
+        <a class="hc-boton hc-boton--claro" href="{% url 'historial:carnet' mascota.pk %}"><i class="bi bi-shield-check" aria-hidden="true"></i>Carnet de vacunas</a>
       {% endif %}
-      <a class="hc-boton" href="{% url 'mascotas:historial_pdf' mascota.pk %}"><i class="bi bi-download" aria-hidden="true"></i>Descargar PDF</a>
+      <a class="hc-boton" href="{% url 'historial:historia_pdf' mascota.pk %}"><i class="bi bi-download" aria-hidden="true"></i>Descargar PDF</a>
     </div>
   {% endif %}
 </header>
