@@ -17,6 +17,7 @@ from cuentas.models import Usuario
 
 from .forms import MascotaForm
 from .models import Especie, Mascota, Raza
+from .services import guardar_mascota
 
 
 _cedulas_usadas = count(1)
@@ -233,6 +234,45 @@ class MascotaFormTests(TestCase):
 
     def test_el_dueno_no_esta_en_el_formulario(self):
         self.assertNotIn('dueno', MascotaForm().fields)
+
+
+class ReglasDeLaFichaTests(TestCase):
+    """guardar_mascota() cumple las mismas reglas que el formulario: así un JSON no se las salta."""
+
+    def setUp(self):
+        self.ana = crear_usuario()
+
+    def ficha(self, **datos):
+        valores = {'dueno': self.ana, 'nombre': 'Milo', 'especie': Especie.objects.get(codigo='perro'), 'sexo': 'M',
+                   'fecha_nacimiento': timezone.localdate() - timedelta(days=400), 'peso_kg': Decimal('12.5')}
+        return Mascota(**{**valores, **datos})
+
+    def errores(self, **datos):
+        with self.assertRaises(ValidationError) as error:
+            guardar_mascota(self.ficha(**datos))
+        self.assertFalse(Mascota.objects.exclude(nombre='Kira').exists())
+        return error.exception.message_dict
+
+    def test_una_ficha_valida_se_guarda_sin_espacios_de_mas(self):
+        self.assertEqual(guardar_mascota(self.ficha(nombre='  Señor   Bigotes ')).nombre, 'Señor Bigotes')
+
+    def test_no_se_repite_el_nombre_entre_las_mascotas_del_dueno(self):
+        crear_mascota(self.ana, nombre='Kira')
+        self.assertEqual(self.errores(nombre='kira'), {'nombre': ['Ya tienes una mascota llamada kira.']})
+
+    def test_peso_y_edad_maximos(self):
+        errores = self.errores(peso_kg=Decimal('151'), fecha_nacimiento=date(1950, 1, 1))
+        self.assertEqual(set(errores), {'peso_kg', 'fecha_nacimiento'})
+
+    def test_los_datos_obligatorios_y_los_del_modelo_salen_juntos(self):
+        siames = Raza.objects.get(nombre='Siamés')
+        errores = self.errores(nombre='', sexo='', peso_kg=None, raza=siames)
+        self.assertEqual(set(errores), {'nombre', 'sexo', 'peso_kg', 'raza'})
+
+    def test_un_nombre_con_numeros_o_de_una_letra_no_sirve(self):
+        for nombre in ('R2D2', 'M'):
+            with self.subTest(nombre=nombre):
+                self.assertIn('nombre', self.errores(nombre=nombre))
 
 
 class AccesoSinSesionTests(TestCase):

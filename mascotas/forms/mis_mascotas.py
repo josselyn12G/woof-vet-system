@@ -1,16 +1,11 @@
 """La ficha de una mascota que llena el cliente («Mis mascotas»)."""
-from datetime import date
-
 from django import forms
 from django.core.validators import FileExtensionValidator
 from django.utils import timezone
 
 from ..models import Mascota
-from ..services import CatalogoService, MascotaService, preparar_foto
-from .comunes import (
-    CAMPOS_OBLIGATORIOS, EDAD_MAXIMA_ANIOS, FORMATOS_FOTO, MENSAJES_OBLIGATORIOS, PESO_MAXIMO_KG, SOLO_LETRAS,
-    TAMANO_MAXIMO_FOTO_MB,
-)
+from ..services import CatalogoService, guardar_mascota, preparar_foto, reglas
+from .comunes import CAMPOS_OBLIGATORIOS, FORMATOS_FOTO, MENSAJES_OBLIGATORIOS, TAMANO_MAXIMO_FOTO_MB
 
 
 class MascotaForm(forms.ModelForm):
@@ -19,7 +14,7 @@ class MascotaForm(forms.ModelForm):
 
     - El dueño no va en el formulario: lo asigna la vista con request.user. Se recibe aparte para no repetir el
       nombre entre las mascotas del mismo cliente.
-    - La foto no es un campo del modelo que se copie tal cual: se valida aquí y save() la convierte a WEBP.
+    - La foto no es un campo del modelo que se copie tal cual: se valida aquí y el service la convierte a WEBP.
       accept hace que el selector de archivos del navegador solo muestre imágenes de esos formatos.
     - razas.js deja en «Raza» solo las de la especie elegida.
     - El sexo es obligatorio, así que su primera opción invita a elegir en vez de mostrar «---------».
@@ -92,46 +87,41 @@ class MascotaForm(forms.ModelForm):
         raza.help_text = 'Opcional. Si no la sabes, elige "Mestizo".'
 
     def clean_nombre(self):
-        """Sin espacios de más, con al menos 2 letras, solo letras y sin repetirse entre sus mascotas."""
-        nombre = ' '.join(self.cleaned_data['nombre'].split())
-        if len(nombre) < 2:
-            raise forms.ValidationError('El nombre debe tener al menos 2 letras.')
-        if not SOLO_LETRAS.match(nombre):
-            raise forms.ValidationError('El nombre solo puede tener letras y espacios.')
-        if self.dueno is not None and MascotaService.nombre_repetido(self.dueno, nombre, self.instance.pk):
-            raise forms.ValidationError(f'Ya tienes una mascota llamada {nombre}.')
+        """Sin espacios de más, solo letras y sin repetirse entre sus mascotas."""
+        nombre = reglas.limpiar_nombre(self.cleaned_data['nombre'])
+        if self.dueno is not None:
+            reglas.validar_nombre_libre(self.dueno, nombre, self.instance.pk)
         return nombre
 
     def clean_fecha_nacimiento(self):
         fecha = self.cleaned_data['fecha_nacimiento']
-        if fecha < date(timezone.localdate().year - EDAD_MAXIMA_ANIOS, 1, 1):
-            raise forms.ValidationError(f'La mascota no puede tener más de {EDAD_MAXIMA_ANIOS} años. Revisa la fecha.')
+        reglas.validar_edad(fecha)
         return fecha
 
     def clean_peso_kg(self):
         peso = self.cleaned_data['peso_kg']
-        if peso is not None and peso > PESO_MAXIMO_KG:
-            raise forms.ValidationError(f'El peso no puede ser mayor que {PESO_MAXIMO_KG} kg. Revisa el valor.')
+        reglas.validar_peso(peso)
         return peso
 
     def clean_foto(self):
         foto = self.cleaned_data.get('foto')
-        if foto and foto.size > TAMANO_MAXIMO_FOTO_MB * 1024 * 1024:
-            raise forms.ValidationError(f'La foto no puede pesar más de {TAMANO_MAXIMO_FOTO_MB} MB.')
+        if foto:
+            reglas.validar_tamano_de_foto(foto)
         return foto
 
     def save(self, commit=True):
         """
-        Foto nueva: se guarda reducida. Sin foto nueva y con la casilla marcada: se borra. Sin ninguna de las
-        dos: se conserva la que había.
+        Lo guarda guardar_mascota(), el mismo service que usa el API. Con commit=False solo se arma la ficha (con
+        su foto) para guardarla después.
         """
         mascota = super().save(commit=False)
-        if self.cleaned_data.get('foto'):
-            mascota.foto = preparar_foto(self.cleaned_data['foto'])
-        elif self.cleaned_data.get('quitar_foto'):
-            mascota.foto = None
+        foto, quitar_foto = self.cleaned_data.get('foto'), self.cleaned_data.get('quitar_foto')
         if commit:
-            mascota.save()
+            return guardar_mascota(mascota, foto, quitar_foto)
+        if foto:
+            mascota.foto = preparar_foto(foto)
+        elif quitar_foto:
+            mascota.foto = None
         return mascota
 
     def full_clean(self):
