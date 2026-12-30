@@ -113,6 +113,20 @@ Es el proyecto de la materia **Ingeniería Web**, construido con Django siguiend
 - **Carnet de vacunación:** las vacunas aplicadas con su lote, el veterinario, la próxima dosis y su estado (al día, próxima o vencida), también en el carnet 3D.
 - **Catálogo de vacunas (administrador):** cada vacuna con su especie y su refuerzo; se desactiva en vez de borrarse y la próxima dosis se calcula sola.
 
+### API
+
+Todo lo que hace Woof está también en un API JSON en `/api/v1/`, que usa la web en Next.js (carpeta `web/`). La documentación interactiva (Swagger) está en `/api/docs/`. Los errores tienen siempre la misma forma: `{"codigo", "mensaje", "campos"}`.
+
+### Inteligencia artificial
+
+| Función | Quién la usa | Qué hace | Quién decide |
+|---|---|---|---|
+| Agente (`POST /asistente/mensajes/`) | Cliente | Orienta, busca un turno real y propone la cita. Las urgencias se detectan antes, con reglas propias | El cliente confirma la cita |
+| Resumen (`GET /citas/{id}/resumen/`) | Veterinario de la cita | Resume los síntomas, los antecedentes y las vacunas pendientes | El veterinario lo usa como guía |
+| Dictado (`POST /consultas/dictado/`) | Veterinario | Convierte su voz en un borrador de consulta y deja vacío lo dudoso | El veterinario revisa y guarda |
+
+Usa Google Gemini. Nunca se le envían el nombre, la cédula, el teléfono ni el correo del dueño (el audio no se puede filtrar: al dictar no hay que decirlos). Sin clave, o si se acaba la cuota, el agente ofrece el calendario, el resumen se arma con la ficha y la consulta se escribe a mano.
+
 ## Capturas
 
 ### Cuentas
@@ -178,6 +192,8 @@ Abre http://127.0.0.1:8000/ · Panel de administración: http://127.0.0.1:8000/a
 | `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS` | Configuración para producción | Solo en producción |
 | `DJANGO_DOBLE_FACTOR` | `False` apaga el código por correo al iniciar sesión | No: por defecto `True` |
 | `DJANGO_CORREO_AVISOS` | `False` apaga los correos de las citas (los avisos se siguen viendo en la campana) | No: por defecto `True` |
+| `GEMINI_API_KEY`, `GEMINI_MODELO` | Clave y modelo de Google Gemini (la clave es gratis en aistudio.google.com) | No: sin la clave la IA usa sus planes B |
+| `WEB_URL` | Dirección de la web en Next.js, para aceptar sus pedidos | Solo si se usa la web |
 
 > [!WARNING]
 > El archivo `.env` tiene contraseñas: nunca lo subas a Git. Ya está en `.gitignore`.
@@ -192,9 +208,9 @@ La app está publicada en https://woof-b6yo.onrender.com como *Web Service* de P
 | Paso | Qué hace |
 |---|---|
 | Build Command: `./build.sh` | Instala dependencias, ejecuta `collectstatic` y aplica las migraciones (`migrate`) |
-| Start Command: `gunicorn config.wsgi:application` | Arranca Django |
+| Start Command: `gunicorn config.wsgi:application --threads 4` | Arranca Django. Con los hilos, una respuesta lenta de la IA no detiene a los demás |
 | Estáticos | Los sirve WhiteNoise, comprimidos y con caché |
-| Variables | `DATABASE_URL`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, `DJANGO_DOBLE_FACTOR=False` y `DJANGO_CORREO_AVISOS=False` (el plan gratuito bloquea el SMTP) |
+| Variables | `DATABASE_URL`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, `DJANGO_DOBLE_FACTOR=False` y `DJANGO_CORREO_AVISOS=False` (el plan gratuito bloquea el SMTP). Para la IA, `GEMINI_API_KEY`; para la web, `WEB_URL` |
 | Recordatorios (citas a 24 h y vacunas a 7 días) | *Cron Job* con el mismo repositorio y variables: Build `./build.sh`, Command `python manage.py enviar_recordatorios`, Schedule `0 * * * *` (cada hora) |
 | Publicar cambios | *Manual Deploy* → *Deploy latest commit* después de fusionar el PR |
 
@@ -207,17 +223,19 @@ La app está publicada en https://woof-b6yo.onrender.com como *Web Service* de P
 python manage.py test
 ```
 
-624 pruebas:
+834 pruebas:
 
 | App | Pruebas | Qué cubren |
 |---|---|---|
-| `cuentas` | 118 | Modelo de usuario, cédula, registro (con país → provincia → ciudad), login, doble factor, acceso por rol, gestión del equipo, perfil y verificación del veterinario, destino después del login y services de cuentas, veterinarios de la portada, verificar el correo, recuperar y cambiar la contraseña, Mi cuenta y términos |
-| `mascotas` | 96 | CRUD, acceso sin sesión, mascotas de otro dueño, fotos, mascotas visibles por rol, carnet de vacunación y gestión de mascotas de la clínica |
-| `citas` | 245 | Servicios, horario (y bloques con citas), turnos libres con el ejemplo del documento, anticipación de 1 hora, agendar, cancelar, reprogramar sin perder la reserva, reservas simultáneas, calificación, filtro por mascota, agenda, pacientes, gestión, indicadores, caché de los servicios y acceso por rol |
-| `historial` | 104 | Reglas de la consulta, la receta y las vacunas, registrar la consulta desde una cita atendida, la historia por rol (tablero, línea de tiempo, peso, filtro por mes, PDF), el tratamiento en curso en el Resumen, Mis recetas por consulta, el tratamiento con su check por día (guardado al cerrar el pop-up), Consultas médicas y Vacunación del veterinario y el catálogo de vacunas |
+| `cuentas` | 122 | Modelo de usuario, cédula, registro (con país → provincia → ciudad), login, doble factor, acceso por rol, gestión del equipo, perfil y verificación del veterinario, destino después del login y services de cuentas, veterinarios de la portada, verificar el correo, recuperar y cambiar la contraseña, Mi cuenta y términos |
+| `mascotas` | 93 | CRUD, acceso sin sesión, mascotas de otro dueño, fotos, mascotas visibles por rol, carnet de vacunación y gestión de mascotas de la clínica |
+| `citas` | 253 | Servicios, horario (y bloques con citas), turnos libres con el ejemplo del documento, anticipación de 1 hora, agendar, cancelar, reprogramar sin perder la reserva, reservas simultáneas, calificación, filtro por mascota, agenda, pacientes, gestión, indicadores, caché de los servicios y acceso por rol |
+| `historial` | 114 | Reglas de la consulta, la receta y las vacunas, registrar la consulta desde una cita atendida, la historia por rol (tablero, línea de tiempo, peso, filtro por mes, PDF), el tratamiento en curso en el Resumen, Mis recetas por consulta, el tratamiento con su check por día (guardado al cerrar el pop-up), Consultas médicas y Vacunación del veterinario y el catálogo de vacunas |
 | `panel` | 16 | Portada de cada rol, períodos de las estadísticas y los comandos `cargar_demo` y `preparar_demo_atencion` |
-| `notificaciones` | 41 | Avisos de citas por eventos (el correo sale sin hacer esperar a la reserva), reintento de correos que fallaron, recordatorios de citas y vacunas, la campana y que `citas` no dependa de `notificaciones` ni de `historial` |
-| `compartido` | 4 | El caché de los catálogos (acierto, fallo y borrado al confirmar) y que ninguna app importe de `panel` |
+| `notificaciones` | 45 | Avisos de citas por eventos (el correo sale sin hacer esperar a la reserva), reintento de correos que fallaron, recordatorios de citas y vacunas, la campana y que `citas` no dependa de `notificaciones` ni de `historial` |
+| `compartido` | 6 | El caché de los catálogos (acierto, fallo y borrado al confirmar) que ninguna app importe de `panel` y que no haya dependencias circulares |
+| `api` | 136 | Cada ruta del API: qué responde, quién puede usarla y la forma de los errores, el esquema de Swagger y la prueba funcional de agendar sin duplicar |
+| `ia` | 49 | El adaptador de Gemini, los datos que se ocultan, las urgencias, el agente, el resumen y el dictado. Ninguna llama a Gemini |
 
 En GitHub Actions la suite corre dos veces en cada Pull Request: con SQLite y con **PostgreSQL 16** (como Neon). Las pruebas de dos reservas simultáneas solo corren en PostgreSQL, porque SQLite no bloquea filas. Cada caso del plan de pruebas del Documento de Análisis (§3.5) y la prueba que lo cubre están en [PLAN_DE_PRUEBAS.md](docs/PLAN_DE_PRUEBAS.md).
 
@@ -227,7 +245,9 @@ Durante las pruebas no se envían correos reales: Django los guarda en memoria.
 
 | Área | Tecnología |
 |---|---|
-| Backend | Python 3.12, Django 5.2 LTS |
+| Backend | Python 3.12, Django 5.2 LTS, Django REST Framework y drf-spectacular (Swagger) |
+| Inteligencia artificial | Google Gemini |
+| Web | Next.js 16, React 19 y TypeScript (carpeta `web/`) |
 | Base de datos | PostgreSQL en Neon (`psycopg`, `dj-database-url`); SQLite en local |
 | Correo | Gmail por SMTP |
 | Despliegue | Render, gunicorn y WhiteNoise |
@@ -272,7 +292,13 @@ woof-vet-system/
 │   ├── receptores.py    los oyentes de los eventos de citas
 │   └── management/      comando enviar_recordatorios (Cron Job cada hora)
 ├── compartido/          caché de los catálogos y los gráficos de los paneles (no es una app de Django)
-├── panel/               la portada de cada rol después del login (depende de las otras apps; ninguna depende de ella)
+├── ia/                  la inteligencia artificial: el agente, el resumen y el dictado (sin modelos)
+│   ├── asistente.py     lo que Woof le pide a una IA; se usa Gemini, una falsa o la de respaldo
+│   ├── privacidad.py    tapa los datos del dueño antes de enviar un texto
+│   └── urgencias.py     las señales de urgencia, sin IA
+├── api/                 el API JSON (/api/v1/) y su documentación: views, serializers, permisos y errores
+├── web/                 la web en Next.js, que usa el API (ver web/README.md)
+├── panel/               la portada de cada rol después del login (solo el API depende de ella)
 │   ├── services/        cifras de cada portada, períodos de las estadísticas y datos de demostración
 │   └── management/      comando cargar_demo
 ├── templates/           plantillas comunes (base.html y panel_base.html)
@@ -291,6 +317,7 @@ woof-vet-system/
 | [HISTORIAS_DE_USUARIO.md](docs/HISTORIAS_DE_USUARIO.md) | Alcance y criterios de aceptación de cada fase |
 | [MODELO_DE_DATOS.md](docs/MODELO_DE_DATOS.md) | Diagrama entidad-relación y campos de cada tabla |
 | [PLAN_DE_PRUEBAS.md](docs/PLAN_DE_PRUEBAS.md) | Los casos del §3.5 y la prueba que cubre cada uno |
+| [PRUEBAS_FUNCIONALES.md](docs/PRUEBAS_FUNCIONALES.md) | Las dos pruebas funcionales, paso a paso y con capturas |
 | `Guia_Git_y_CI_CD.docx` · [GIT_WORKFLOW.md](docs/GIT_WORKFLOW.md) | Ramas, commits y el trabajo diario paso a paso |
 | `Guia_GitHub_Projects.docx` | Issues, tablero del equipo y cómo se conectan con ramas y PRs |
 | `Arquitectura_del_Proyecto.docx` | Qué es cada archivo y cómo crear un módulo nuevo |
