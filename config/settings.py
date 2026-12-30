@@ -246,7 +246,7 @@ if 'test' in sys.argv:
 AVISOS_EN_SEGUNDO_PLANO = 'test' not in sys.argv
 
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
-GEMINI_MODELO = os.environ.get('GEMINI_MODELO') or 'gemini-3.8-flash'
+GEMINI_MODELO = os.environ.get('GEMINI_MODELO') or 'gemini-3.5-flash-lite'
 ASISTENTE_DE_IA = (
     'ia.gemini.AsistenteGemini' if GEMINI_API_KEY and 'test' not in sys.argv else 'ia.asistente.AsistenteDeRespaldo'
 )
