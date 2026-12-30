@@ -25,6 +25,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
+from citas.eventos import en_silencio
 from citas.models import Cita, EstadoCita, HorarioVeterinario, Servicio
 from citas.services import AgendaService, CalificacionService
 from cuentas.models import Ciudad, PerfilVeterinario, Roles
@@ -126,7 +127,8 @@ class DemoService:
         mascotas = DemoService._mascotas(usuarios)
         DemoService._horarios(usuarios, hoy - timedelta(days=14), hoy + timedelta(days=14))
         dia_figura = proximo_dia_habil(hoy)
-        DemoService._agenda_de_la_figura_1(usuarios, servicios, mascotas, dia_figura)
+        with en_silencio():
+            DemoService._agenda_de_la_figura_1(usuarios, servicios, mascotas, dia_figura)
         DemoService._historial(usuarios, servicios, mascotas, hoy)
         return {
             'usuarios': len(usuarios),
@@ -190,7 +192,8 @@ class DemoService:
     @staticmethod
     def _agenda_de_la_figura_1(usuarios, servicios, mascotas, dia):
         """Ese día la Dra. Paredes tiene a Luna, Kira y Simba, y a Toby cancelado. Se agendan con
-        AgendaService, como lo haría el cliente, así pasan por las mismas reglas del Core."""
+        AgendaService, como lo haría el cliente, así pasan por las mismas reglas del Core; en silencio, para no
+        mandar correos a las cuentas de ejemplo."""
         paredes = usuarios['paredes']
         consulta, desparasitacion = servicios['Consulta general'], servicios['Desparasitación']
         for nombre, hora, servicio in (('Luna', time(9, 30), consulta), ('Kira', time(10, 0), consulta),
@@ -199,7 +202,7 @@ class DemoService:
                                          inicio=timezone.make_aware(datetime.combine(dia, hora)),
                                          motivo='Control anual' if nombre != 'Simba' else 'Desparasitación trimestral')
             if nombre == 'Toby':
-                AgendaService.cancelar(cita)
+                AgendaService.cancelar(cita, cancelada_por=paredes)
 
     @staticmethod
     def _historial(usuarios, servicios, mascotas, hoy):

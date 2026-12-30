@@ -537,7 +537,7 @@ class AgendaServiceTests(TestCase):
     def test_cancelar_libera_el_turno(self):
         """El mismo turno se puede volver a agendar: la UniqueConstraint ignora las canceladas."""
         cita = self.agendar(self.hora(9))
-        AgendaService.cancelar(cita)
+        AgendaService.cancelar(cita, cita.mascota.dueno)
         self.assertEqual(cita.estado, EstadoCita.CANCELADA)
         self.assertEqual(self.agendar(self.hora(9)).estado, EstadoCita.CONFIRMADA)
 
@@ -546,7 +546,7 @@ class AgendaServiceTests(TestCase):
         cita.estado = EstadoCita.ATENDIDA
         cita.save()
         with self.assertRaisesMessage(ValidationError, 'Solo se puede cancelar una cita confirmada'):
-            AgendaService.cancelar(cita)
+            AgendaService.cancelar(cita, cita.mascota.dueno)
 
     def test_la_base_rechaza_dos_citas_activas_a_la_misma_hora(self):
         """Aunque alguien se salte AgendaService, la UniqueConstraint lo impide."""
@@ -743,7 +743,7 @@ class ReprogramarTests(TestCase):
             AgendaService.reprogramar(self.cita, timezone.now() - timedelta(hours=1))
 
     def test_una_cita_cancelada_o_que_ya_empezo_no_se_reprograma(self):
-        AgendaService.cancelar(self.cita)
+        AgendaService.cancelar(self.cita, self.cita.mascota.dueno)
         with self.assertRaisesMessage(ValidationError, 'Solo se puede reprogramar'):
             AgendaService.reprogramar(self.cita, self.hora(10))
 
@@ -795,7 +795,7 @@ class ReprogramarTests(TestCase):
         self.assertContains(self.client.get(reverse('citas:mis_citas')), self.url)
 
     def test_una_cita_cancelada_vuelve_a_mis_citas_con_aviso(self):
-        AgendaService.cancelar(self.cita)
+        AgendaService.cancelar(self.cita, self.cita.mascota.dueno)
         self.client.force_login(self.cliente)
         self.assertRedirects(self.client.get(self.url), reverse('citas:mis_citas'))
 
@@ -882,7 +882,7 @@ class AnticipacionMinimaTests(TestCase):
         """La anticipación es para elegir un turno nuevo; una cita que ya existe se cancela hasta que empieza."""
         cita = self.agendar(self.hora(9, 30))
         with self.a_las(9, 0):
-            AgendaService.cancelar(cita)
+            AgendaService.cancelar(cita, cita.mascota.dueno)
         self.assertEqual(cita.estado, EstadoCita.CANCELADA)
 
 
@@ -1959,7 +1959,7 @@ class FiltroPorMascotaTests(TestCase):
         self.assertIn(('proximas', 'Próximas', 1), respuesta.context['pestanas'])
 
     def test_el_filtro_se_combina_con_la_pestana(self):
-        AgendaService.cancelar(self.cita_milo)
+        AgendaService.cancelar(self.cita_milo, self.cita_milo.mascota.dueno)
         respuesta = self.mis_citas(vista='canceladas', mascota=self.milo.pk)
         self.assertEqual(self.citas_mostradas(respuesta), [self.cita_milo])
         self.assertEqual(self.citas_mostradas(self.mis_citas(vista='canceladas', mascota=self.luna.pk)), [])
@@ -2153,7 +2153,7 @@ class EjemploDelDocumentoTests(TestCase):
             precio=Decimal('25.00'),
         )
         with self.assertRaisesMessage(ValidationError, 'ya empezó'):
-            AgendaService.cancelar(empezada)
+            AgendaService.cancelar(empezada, empezada.mascota.dueno)
         empezada.refresh_from_db()
         self.assertEqual(empezada.estado, EstadoCita.CONFIRMADA)
 
