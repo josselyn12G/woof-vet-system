@@ -4,13 +4,11 @@ Los filtros de la gestión de citas, de los indicadores de la agenda y de las re
 En los filtros del panel, elegir una opción de un desplegable ya filtra (se envía el formulario). El reporte de
 indicadores abre con los últimos 30 días y no acepta rangos de más de un año, porque sería muy lento.
 """
-from datetime import timedelta
-
 from django import forms
-from django.utils import timezone
 
 from ..models import ESTRELLAS_MAX, ESTRELLAS_MIN, EstadoCita
 from ..services import CitaService, ServicioService
+from ..services.estadisticas import ultimos_dias, validar_rango
 from .campos import VeterinarioOpcion
 
 
@@ -43,10 +41,6 @@ class FiltroCitasForm(forms.Form):
         }
 
 
-DIAS_POR_DEFECTO = 30
-DIAS_MAXIMOS = 366
-
-
 class IndicadoresForm(forms.Form):
     """
     El rango de fechas y el veterinario de los indicadores. Va por GET: sin datos, o con datos
@@ -65,17 +59,13 @@ class IndicadoresForm(forms.Form):
     @staticmethod
     def rango_por_defecto():
         """Los últimos 30 días hasta hoy."""
-        hoy = timezone.localdate()
-        return hoy - timedelta(days=DIAS_POR_DEFECTO - 1), hoy
+        return ultimos_dias()
 
     def clean(self):
         datos = super().clean()
         desde, hasta = datos.get('desde'), datos.get('hasta')
         if desde and hasta:
-            if desde > hasta:
-                raise forms.ValidationError('La fecha "desde" debe ser anterior o igual a "hasta".')
-            if (hasta - desde).days >= DIAS_MAXIMOS:
-                raise forms.ValidationError('Elige un rango de un año como máximo.')
+            validar_rango(desde, hasta)
         return datos
 
     def filtros(self):

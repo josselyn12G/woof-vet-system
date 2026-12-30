@@ -38,7 +38,6 @@ class VacunaForm(forms.ModelForm):
     def clean(self):
         datos = super().clean()
         nombre, especie = datos.get('nombre'), datos.get('especie')
-        if nombre and VacunaCatalogoService.nombre_repetido(nombre, especie, self.instance.pk):
-            para = f'para {especie}' if especie else 'para todas las especies'
-            self.add_error('nombre', f'Ya existe la vacuna {nombre} {para}.')
+        if nombre:
+            VacunaCatalogoService.validar_nombre(nombre, especie, self.instance.pk)
         return datos

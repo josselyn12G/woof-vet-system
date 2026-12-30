@@ -9,7 +9,8 @@ from datetime import timedelta
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
-from citas.models import Cita, EstadoCita
+from citas.models import EstadoCita
+from citas.services import CitaService
 from cuentas.models import Roles
 from historial.models import Consulta, Prescripcion, VacunaAplicada
 
@@ -29,14 +30,13 @@ class ClinicaDelVeterinarioService:
         inicio_mes = hoy.replace(day=1)
         con_consulta = Consulta.objects.filter(cita=OuterRef('pk'))
         por_registrar = list(
-            Cita.objects.filter(veterinario=veterinario, estado=EstadoCita.ATENDIDA)
-            .annotate(tiene_consulta=Exists(con_consulta)).filter(tiene_consulta=False)
-            .select_related('mascota', 'servicio').order_by('-inicio')[:20]
+            CitaService.con_detalle(CitaService.atendidas_por(veterinario).filter(estado=EstadoCita.ATENDIDA))
+            .annotate(tiene_consulta=Exists(con_consulta)).filter(tiene_consulta=False).order_by('-inicio')[:20]
         )
         registradas = list(
             Consulta.objects.filter(veterinario=veterinario)
-            .select_related('mascota__especie', 'cita__servicio')
-            .prefetch_related('prescripciones', 'vacunas_aplicadas')
+            .select_related('mascota__especie', 'veterinario', 'cita__servicio')
+            .prefetch_related('prescripciones', 'vacunas_aplicadas__vacuna')
             .order_by('-fecha')[:30]
         )
         del_mes = Consulta.objects.filter(veterinario=veterinario, fecha__date__gte=inicio_mes)

@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db.models import Count, Q
 
 from historial.models import Vacuna
@@ -42,6 +43,22 @@ class VacunaCatalogoService:
             .exclude(pk=excluir_pk)
             .exists()
         )
+
+    @staticmethod
+    def validar_nombre(nombre, especie, excluir_pk=None):
+        """Lanza ValidationError en 'nombre' si la vacuna ya está para esa especie."""
+        if VacunaCatalogoService.nombre_repetido(nombre, especie, excluir_pk):
+            para = f'para {especie}' if especie else 'para todas las especies'
+            raise ValidationError({'nombre': f'Ya existe la vacuna {nombre} {para}.'})
+
+    @staticmethod
+    def guardar(vacuna):
+        """Revisa y guarda una vacuna del catálogo."""
+        vacuna.nombre = ' '.join(vacuna.nombre.split())
+        VacunaCatalogoService.validar_nombre(vacuna.nombre, vacuna.especie, vacuna.pk)
+        vacuna.full_clean()
+        vacuna.save()
+        return vacuna
 
     @staticmethod
     def alternar_estado(vacuna):
