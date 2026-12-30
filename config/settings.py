@@ -260,6 +260,8 @@ SPECTACULAR_SETTINGS = {
     'ENUM_NAME_OVERRIDES': {
         'RolEnum': 'cuentas.models.Roles',
         'RolDelEquipoEnum': 'cuentas.services.usuarios.ROLES_CONTRATABLES',
+        'EstadoCitaEnum': 'citas.models.EstadoCita',
+        'ResultadoCitaEnum': 'citas.models.estados.RESULTADOS',
     },
     'SWAGGER_UI_SETTINGS': {'persistAuthorization': True, 'displayRequestDuration': True},
 }

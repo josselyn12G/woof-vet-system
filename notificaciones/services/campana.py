@@ -54,5 +54,9 @@ class CampanaService:
                 ('antes', 'Antes', grupos['antes'])]
 
     @staticmethod
-    def marcar_leidas(usuario):
-        return Notificacion.objects.filter(usuario=usuario, leida=False).update(leida=True)
+    def marcar_leidas(usuario, avisos=None):
+        """Marca todos sus avisos o solo esos (ids). Los de otra persona no se tocan."""
+        sin_leer = Notificacion.objects.filter(usuario=usuario, leida=False)
+        if avisos is not None:
+            sin_leer = sin_leer.filter(pk__in=avisos)
+        return sin_leer.update(leida=True)

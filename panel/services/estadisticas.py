@@ -19,6 +19,11 @@ def variacion(actual, anterior):
     return {'texto': f'{abs(cambio):.1f}%'.replace('.', ','), 'tipo': 'sube' if cambio > 0 else 'baja' if cambio < 0 else 'neutro'}
 
 
+def por_fecha(fechas, cantidades):
+    """La serie de un gráfico de línea como [{fecha, cantidad}]."""
+    return [{'fecha': fecha, 'cantidad': cantidad} for fecha, cantidad in zip(fechas, cantidades)]
+
+
 def saludo(hora):
     if hora < 12:
         return 'Buenos días'
@@ -98,6 +103,7 @@ class PanelVeterinarioService:
             'citas_hoy': Cita.objects.filter(veterinario=veterinario, inicio__date=hoy)
             .exclude(estado=EstadoCita.CANCELADA).count(),
             'grafico': grafico_de_linea(cifras['fechas'], cifras['citas_por_dia']),
+            'citas_por_dia': por_fecha(cifras['fechas'], cifras['citas_por_dia']),
             'semana': HorarioService.semana_del_veterinario(veterinario, lunes),
             'agenda_hoy': PanelVeterinarioService.agenda_de(veterinario, hoy),
             'por_servicio': PanelVeterinarioService.por_servicio(veterinario, hoy - timedelta(days=dias - 1), hoy),
@@ -108,8 +114,8 @@ class PanelVeterinarioService:
     def agenda_de(veterinario, dia):
         """Las citas del día (sin las canceladas), de la primera a la última."""
         return list(
-            Cita.objects.filter(veterinario=veterinario, inicio__date=dia).exclude(estado=EstadoCita.CANCELADA)
-            .select_related('mascota__especie', 'servicio').order_by('inicio')
+            CitaService.con_detalle(CitaService.atendidas_por(veterinario).filter(inicio__date=dia))
+            .exclude(estado=EstadoCita.CANCELADA).select_related('mascota__especie').order_by('inicio')
         )
 
     @staticmethod
@@ -186,6 +192,8 @@ class PanelAdministradorService:
         return {
             'cifras': cifras,
             'grafico': grafico_de_linea(fechas, list(por_dia.values())),
+            'cuentas_por_dia': por_fecha(fechas, por_dia.values()),
+            'mascotas_por_especie': [{'nombre': nombre, 'cantidad': cantidad} for nombre, cantidad in especies],
             'nuevas_periodo': nuevas,
             'total_usuarios': total,
             'por_rol': reparto,

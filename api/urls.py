@@ -9,7 +9,7 @@ from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.permissions import AllowAny
 
-from .views import acceso, base, citas, cuenta, horarios, mascotas, usuarios
+from .views import acceso, base, citas, cuenta, historial, horarios, mascotas, paneles, usuarios
 
 app_name = 'api'
 
@@ -65,6 +65,20 @@ v1 = [
     path('veterinarios/<int:pk>/', horarios.VeterinarioView.as_view(), name='veterinario'),
     path('calificaciones/', horarios.CalificacionesView.as_view(), name='calificaciones'),
     path('calificaciones/resumen/', horarios.ResumenDeCalificacionesView.as_view(), name='calificaciones_resumen'),
+    path('mascotas/<int:pk>/historia/', historial.HistoriaView.as_view(), name='historia'),
+    path('mascotas/<int:pk>/historia/pdf/', historial.HistoriaPdfView.as_view(), name='historia_pdf'),
+    path('mascotas/<int:pk>/carnet/', historial.CarnetView.as_view(), name='carnet'),
+    path('consultas/', historial.ConsultasView.as_view(), name='consultas'),
+    path('consultas/<int:pk>/', historial.ConsultaView.as_view(), name='consulta'),
+    path('recetas/', historial.RecetasView.as_view(), name='recetas'),
+    path('recetas/<int:pk>/dias/', historial.DiasDeRecetaView.as_view(), name='receta_dias'),
+    path('vacunas/', historial.VacunasView.as_view(), name='vacunas'),
+    path('vacunas/<int:pk>/', historial.VacunaView.as_view(), name='vacuna'),
+    path('vacunacion/', historial.VacunacionView.as_view(), name='vacunacion'),
+    path('notificaciones/', paneles.NotificacionesView.as_view(), name='notificaciones'),
+    path('notificaciones/leidas/', paneles.LeidasView.as_view(), name='notificaciones_leidas'),
+    path('paneles/', paneles.PanelView.as_view(), name='panel'),
+    path('indicadores/', paneles.IndicadoresView.as_view(), name='indicadores'),
 ]
 
 urlpatterns = [

@@ -79,8 +79,8 @@ class CitaService:
     def proximas_del_cliente(cliente, cantidad=4):
         """Las próximas citas confirmadas de sus mascotas."""
         return list(
-            Cita.objects.filter(mascota__dueno=cliente, estado=EstadoCita.CONFIRMADA, inicio__gt=timezone.now())
-            .select_related('mascota', 'servicio', 'veterinario')[:cantidad]
+            CitaService.con_detalle(CitaService.de_las_mascotas_de(cliente))
+            .filter(estado=EstadoCita.CONFIRMADA, inicio__gt=timezone.now())[:cantidad]
         )
 
     @staticmethod
