@@ -1,6 +1,8 @@
 """Lo que se intercambia con la inteligencia artificial."""
 from rest_framework import serializers
 
+from .comunes import OpcionSerializer, PersonaSerializer
+
 
 class VacunaDeFichaSerializer(serializers.Serializer):
     """La última dosis de una vacuna."""
@@ -45,3 +47,40 @@ class ResumenSerializer(serializers.Serializer):
     motivo = serializers.CharField()
     sintomas = serializers.CharField(help_text='Lo que contó el dueño al agendar.')
     ficha = FichaSerializer()
+
+
+class MensajeSerializer(serializers.Serializer):
+    """Un mensaje de la conversación."""
+    de = serializers.ChoiceField(choices=['cliente', 'asistente'])
+    texto = serializers.CharField(max_length=2000)
+
+
+class ConversacionSerializer(serializers.Serializer):
+    """La conversación completa, del más viejo al más nuevo. El asistente recuerda los 20 últimos."""
+    mensajes = MensajeSerializer(many=True, allow_empty=False, max_length=100)
+
+    def validate_mensajes(self, mensajes):
+        """El último lo escribió el dueño: es el que se contesta."""
+        if mensajes[-1]['de'] != 'cliente':
+            raise serializers.ValidationError('El último mensaje tiene que ser del cliente.')
+        return mensajes
+
+
+class PropuestaSerializer(serializers.Serializer):
+    """Una cita por confirmar. Se agenda con POST /citas/ y estos mismos datos (los ids)."""
+    mascota = OpcionSerializer()
+    servicio = OpcionSerializer()
+    veterinario = PersonaSerializer()
+    inicio = serializers.DateTimeField()
+    precio = serializers.DecimalField(source='servicio.precio', max_digits=8, decimal_places=2)
+    motivo = serializers.CharField()
+    sintomas = serializers.CharField()
+
+
+class RespuestaSerializer(serializers.Serializer):
+    """Lo que contesta el asistente."""
+    respuesta = serializers.CharField()
+    urgente = serializers.BooleanField(help_text='Hay que ir ya a la clínica, sin cita.')
+    senales = serializers.ListField(child=serializers.CharField(), help_text='Las señales de urgencia que se detectaron.')
+    propuesta = PropuestaSerializer(allow_null=True)
+    respaldo = serializers.BooleanField(help_text='true si la IA no respondió: ofrecer el calendario.')

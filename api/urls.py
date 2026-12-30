@@ -55,6 +55,7 @@ v1 = [
     path('citas/<int:pk>/resultado/', citas.ResultadoView.as_view(), name='cita_resultado'),
     path('citas/<int:pk>/calificacion/', citas.CalificacionView.as_view(), name='cita_calificacion'),
     path('citas/<int:pk>/resumen/', ia.ResumenView.as_view(), name='cita_resumen'),
+    path('asistente/mensajes/', ia.AsistenteView.as_view(), name='asistente'),
     path('agenda/', citas.AgendaView.as_view(), name='agenda'),
     path('pacientes/', citas.PacientesView.as_view(), name='pacientes'),
     path('horarios/', horarios.HorariosView.as_view(), name='horarios'),
