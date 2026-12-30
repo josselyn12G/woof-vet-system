@@ -1,0 +1,22 @@
+.enlace {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  color: var(--woof-marron-oscuro);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.enlace:hover {
+  background: var(--woof-naranja-100);
+  color: var(--woof-marron-oscuro);
+}
+
+.activo,
+.activo:hover {
+  background: var(--woof-marca);
+  color: #fff;
+}
