@@ -84,3 +84,27 @@ class RespuestaSerializer(serializers.Serializer):
     senales = serializers.ListField(child=serializers.CharField(), help_text='Las señales de urgencia que se detectaron.')
     propuesta = PropuestaSerializer(allow_null=True)
     respaldo = serializers.BooleanField(help_text='true si la IA no respondió: ofrecer el calendario.')
+
+
+class AudioSerializer(serializers.Serializer):
+    """Un WAV (PCM) de 1 segundo a 3 minutos y hasta 6 MB. Con 16 kHz, mono y 16 bits cabe siempre."""
+    audio = serializers.FileField()
+
+
+class LineaDictadaSerializer(serializers.Serializer):
+    """Un medicamento dictado. Lo que no se entendió queda vacío."""
+    medicamento = serializers.CharField()
+    dosis = serializers.CharField(allow_blank=True)
+    frecuencia_horas = serializers.IntegerField(allow_null=True)
+    duracion_dias = serializers.IntegerField(allow_null=True)
+
+
+class BorradorSerializer(serializers.Serializer):
+    """El borrador de la consulta, sin guardar."""
+    transcripcion = serializers.CharField(help_text='Lo que se oyó, para compararlo.')
+    peso_kg = serializers.DecimalField(max_digits=5, decimal_places=2, allow_null=True)
+    diagnostico = serializers.CharField(allow_blank=True)
+    tratamiento = serializers.CharField(allow_blank=True)
+    receta = LineaDictadaSerializer(many=True)
+    por_revisar = serializers.ListField(child=serializers.CharField(),
+                                        help_text='Los campos vacíos o dudosos. La receta está siempre.')

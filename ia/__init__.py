@@ -8,6 +8,7 @@ consulta (el dictado). Nunca decide: todo lo que produce lo confirma una persona
 - resumen: el caso en pocas líneas para el veterinario.
 - urgencias: las señales que se detectan con reglas propias, sin IA.
 - agente: conversa con el dueño, busca un turno y se lo propone.
+- dictado: convierte la voz del veterinario en el borrador de una consulta.
 
 No tiene modelos: lee a través de los services de las otras apps, con los permisos de quien pregunta.
 """

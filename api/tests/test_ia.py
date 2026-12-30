@@ -1,11 +1,15 @@
 """El API de la inteligencia artificial, siempre con la IA falsa."""
 from unittest.mock import patch
 
+from django.core.files.uploadedfile import SimpleUploadedFile
+
 from citas.tests import crear_veterinario
 from compartido.pruebas import con_cache
 from cuentas.models import Roles
+from historial.models import Consulta
 from ia.asistente import AsistenteFalso
 from ia.tests.base import con_ia_falsa
+from ia.tests.test_dictado import DICTADO, LINEA, grabar
 
 from .test_citas import CitasBase
 
@@ -87,3 +91,34 @@ class AsistenteTests(CitasBase):
 
     def test_solo_los_clientes(self):
         self.solo_entran({Roles.CLIENTE}, self.ruta, 'post', {'mensajes': [{'de': 'cliente', 'texto': 'Hola'}]})
+
+
+@con_ia_falsa
+class DictadoTests(CitasBase):
+    ruta = '/consultas/dictado/'
+
+    def setUp(self):
+        self.entrar(self.sofia)
+
+    def audio(self, datos=None):
+        return {'audio': SimpleUploadedFile('dictado.wav', datos or grabar(), 'audio/wav')}
+
+    def test_devuelve_el_borrador_y_no_guarda_nada(self):
+        AsistenteFalso.preparar({**DICTADO, 'receta': [{**LINEA, 'dosis': ''}]})
+        borrador = self.enviar(self.ruta, self.audio(), 200, format='multipart')
+        self.assertEqual((borrador['peso_kg'], borrador['diagnostico'], borrador['por_revisar']),
+                         ('12.00', 'Gastritis leve', ['receta']))
+        self.assertEqual(borrador['receta'], [{**LINEA, 'dosis': ''}])
+        self.assertEqual(Consulta.objects.count(), 0)
+
+    def test_dice_que_tiene_el_audio(self):
+        self.falla(self.ruta, self.audio(b'esto no es un wav'), codigo='audio_invalido', format='multipart')
+        self.falla(self.ruta, self.audio(grabar(0.3)), codigo='audio_muy_corto', format='multipart')
+        self.falla(self.ruta, {}, campo='audio', format='multipart')
+
+    def test_sin_ia_se_escribe_a_mano(self):
+        AsistenteFalso.preparar()
+        self.falla(self.ruta, self.audio(), 503, 'asistente_no_disponible', format='multipart')
+
+    def test_solo_los_veterinarios(self):
+        self.solo_entran({Roles.VETERINARIO}, self.ruta, 'post')
