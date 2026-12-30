@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection
 from django.db.models import ProtectedError
 from django.forms import modelform_factory
-from django.test import TestCase, TransactionTestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -18,6 +18,7 @@ from cuentas.models import PerfilVeterinario, Roles
 from mascotas.tests import crear_mascota, crear_usuario
 
 from .models import Calificacion, Cita, EstadoCita, HorarioVeterinario, Servicio
+from .models.estados import ESTADOS
 from .services import (
     ANTICIPACION_MINIMA, SIN_ANTICIPACION, TURNO_OCUPADO, AgendaService, CalificacionService, EstadisticasService,
     HorarioService, ServicioService,
@@ -1588,6 +1589,45 @@ def crear_cita_pasada(mascota, veterinario, servicio, estado=EstadoCita.ATENDIDA
     return Cita.objects.create(mascota=mascota, veterinario=veterinario, servicio=servicio, inicio=inicio,
                                fin=inicio + timedelta(minutes=servicio.duracion_min), precio=servicio.precio,
                                estado=estado)
+
+
+class EstadosDeLaCitaTests(SimpleTestCase):
+    """Patrón State: qué permite cada estado, antes y después de la hora de la cita."""
+
+    def cita(self, estado, horas):
+        inicio = timezone.now() + timedelta(hours=horas)
+        return Cita(estado=estado, inicio=inicio, fin=inicio + timedelta(minutes=30))
+
+    def test_que_permite_cada_estado(self):
+        """(se puede mover, se puede cerrar, fue atendida) antes y después de su hora."""
+        for estado, antes, despues in (
+            (EstadoCita.CONFIRMADA, (True, False, False), (False, True, False)),
+            (EstadoCita.ATENDIDA, (False, False, True), (False, False, True)),
+            (EstadoCita.NO_ASISTIO, (False, False, False), (False, False, False)),
+            (EstadoCita.CANCELADA, (False, False, False), (False, False, False)),
+        ):
+            for horas, esperado in ((2, antes), (-2, despues)):
+                with self.subTest(estado=estado, horas=horas):
+                    situacion = self.cita(estado, horas).situacion
+                    self.assertEqual((situacion.se_puede_mover, situacion.se_puede_cerrar, situacion.fue_atendida),
+                                     esperado)
+
+    def test_una_cita_terminada_no_cambia_y_dice_por_que(self):
+        for estado in (EstadoCita.ATENDIDA, EstadoCita.NO_ASISTIO, EstadoCita.CANCELADA):
+            for accion, mensaje in (
+                (lambda s: s.cancelar(), 'Solo se puede cancelar una cita confirmada.'),
+                (lambda s: s.reprogramar(timezone.now(), timezone.now()),
+                 'Solo se puede reprogramar una cita confirmada que todavía no empieza.'),
+                (lambda s: s.cerrar(EstadoCita.ATENDIDA), 'Esta cita ya fue cerrada o cancelada.'),
+            ):
+                with self.subTest(estado=estado, mensaje=mensaje):
+                    cita = self.cita(estado, 2)
+                    with self.assertRaisesMessage(ValidationError, mensaje):
+                        accion(cita.situacion)
+                    self.assertEqual(cita.estado, estado)
+
+    def test_hay_una_clase_para_cada_estado(self):
+        self.assertEqual(set(ESTADOS), set(EstadoCita.values))
 
 
 class CalificarServiceTests(TestCase):

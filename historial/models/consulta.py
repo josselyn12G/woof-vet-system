@@ -8,7 +8,6 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
-from citas.models import EstadoCita
 from cuentas.models import Roles
 
 
@@ -60,8 +59,7 @@ class Consulta(models.Model):
         """La consulta de una cita: solo si está atendida, y con su misma mascota y su mismo veterinario."""
         if not self.cita_id:
             return
-        if self.cita.estado != EstadoCita.ATENDIDA:
-            raise ValidationError('Solo se registra la consulta de una cita atendida.')
+        self.cita.situacion.exigir_que_admita_consulta()
         if self.mascota_id and self.mascota_id != self.cita.mascota_id:
             raise ValidationError({'mascota': 'La mascota debe ser la de la cita.'})
         if self.veterinario_id and self.veterinario_id != self.cita.veterinario_id:

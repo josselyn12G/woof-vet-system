@@ -56,7 +56,6 @@ class GestionCitasView(AdministradorRequeridoMixin, ListView):
             'consulta': consulta.urlencode(),
             'consulta_sin_vista': sin_vista.urlencode(),
             'hay_filtros': any(self.filtros.filtros().values()),
-            'ahora': timezone.now(),
         })
         return contexto
 

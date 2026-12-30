@@ -50,14 +50,13 @@ class CitaService:
         el lateral (próxima y última cita) sigue siendo el resumen de todas. Una cita atendida y sin calificación
         queda por_calificar: su tarjeta muestra el botón «Calificar».
         """
-        ahora = timezone.now()
         citas = con_foto_de_la_mascota(
             Cita.objects.filter(mascota__dueno=cliente)
             .select_related('mascota', 'servicio', 'veterinario', 'calificacion')
         )
         for cita in citas:
-            cita.por_calificar = cita.estado == EstadoCita.ATENDIDA and not hasattr(cita, 'calificacion')
-        proximas = [c for c in citas if c.estado == EstadoCita.CONFIRMADA and c.inicio > ahora]
+            cita.por_calificar = cita.situacion.fue_atendida and not hasattr(cita, 'calificacion')
+        proximas = [c for c in citas if c.situacion.se_puede_mover]
         canceladas = sorted((c for c in citas if c.estado == EstadoCita.CANCELADA), key=lambda c: c.inicio, reverse=True)
         pasadas = sorted((c for c in citas if c not in proximas and c not in canceladas), key=lambda c: c.inicio, reverse=True)
         listas = {'proximas': proximas, 'pasadas': pasadas, 'canceladas': canceladas}
@@ -107,7 +106,7 @@ class CitaService:
         )
         for cita in citas:
             cita.duracion = texto_duracion(int((cita.fin - cita.inicio).total_seconds() // 60))
-            cita.puede_cerrarse = cita.estado == EstadoCita.CONFIRMADA and cita.inicio <= ahora
+            cita.puede_cerrarse = cita.situacion.se_puede_cerrar
             cita.tiene_consulta = hasattr(cita, 'consulta')
 
         bloques = list(HorarioVeterinario.objects.filter(veterinario=veterinario, fecha=fecha))

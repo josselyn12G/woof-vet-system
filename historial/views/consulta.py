@@ -5,7 +5,6 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 
-from citas.models import EstadoCita
 from citas.services import CitaService
 from cuentas.mixins import VeterinarioRequeridoMixin
 
@@ -35,12 +34,12 @@ class RegistrarConsultaView(VeterinarioRequeridoMixin, View):
         return self.cita
 
     def get(self, request, pk):
-        if self.buscar_cita(pk).estado != EstadoCita.ATENDIDA:
+        if not self.buscar_cita(pk).situacion.fue_atendida:
             return self.volver_con_aviso()
         return self.mostrar(*self.formularios())
 
     def post(self, request, pk):
-        if self.buscar_cita(pk).estado != EstadoCita.ATENDIDA:
+        if not self.buscar_cita(pk).situacion.fue_atendida:
             return self.volver_con_aviso()
         consulta_form, recetas, vacunas = self.formularios(request.POST)
         if consulta_form.is_valid() and recetas.is_valid() and vacunas.is_valid():

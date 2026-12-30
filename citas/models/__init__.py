@@ -4,11 +4,13 @@ Django los encuentra porque se importan aquí; el resto del código sigue usando
 
 - servicio: los servicios de la clínica y los veterinarios que los atienden.
 - horario: los bloques de Mi horario del veterinario.
-- cita: la reserva y sus estados (confirmada, atendida, no asistió, cancelada).
+- cita: la reserva.
+- estados: los estados de la cita y qué permite cada uno (patrón State).
 - calificacion: las estrellas y el comentario del cliente sobre una cita atendida.
 """
 from .calificacion import ESTRELLAS_MAX, ESTRELLAS_MIN, Calificacion
-from .cita import Cita, EstadoCita
+from .cita import Cita
+from .estados import EstadoCita
 from .horario import HorarioVeterinario
 from .servicio import Servicio
 

@@ -10,7 +10,6 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
-from citas.models import EstadoCita
 from compartido.graficos import grafico_de_peso
 from historial.models import Consulta, VacunaAplicada
 from mascotas.models import Mascota
@@ -160,7 +159,7 @@ class HistorialService:
     @staticmethod
     def puede_registrar_consulta(cita):
         """Solo una cita atendida que todavía no tiene consulta."""
-        return cita.estado == EstadoCita.ATENDIDA and not Consulta.objects.filter(cita=cita).exists()
+        return cita.situacion.fue_atendida and not Consulta.objects.filter(cita=cita).exists()
 
     @staticmethod
     def consulta_de(cita):

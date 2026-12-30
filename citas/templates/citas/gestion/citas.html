@@ -133,7 +133,7 @@
               <td class="tabla-panel__num tabla-panel__ocultable">${{ cita.precio|floatformat:2 }}</td>
               <td><span class="estado-cita estado-cita--{{ cita.estado }}">{{ cita.get_estado_display }}</span></td>
               <td class="tabla-panel__accion">
-                {% if cita.estado == 'confirmada' and cita.inicio > ahora %}
+                {% if cita.situacion.se_puede_mover %}
                   {# Cancelar: POST; el navegador pide confirmar y un motivo opcional, que reciben el cliente y el veterinario #}
                   <form method="post" action="{% url 'citas:gestion_cancelar' cita.pk %}" onsubmit="var motivo = prompt('¿Cancelar la cita de {{ cita.mascota|escapejs }} del {{ cita.inicio|date:'j M, H:i' }}? El turno quedará libre. Motivo para el cliente (opcional):', ''); if (motivo === null) return false; this.motivo.value = motivo; return true;">
                     {% csrf_token %}
