@@ -11,6 +11,10 @@
   --woof-ambar-400: #fbc164;
   --woof-fondo-suave: #fafaf9;
 
+  /* Con texto encima o de texto: contrastan 4.5:1 con el blanco */
+  --woof-marca-boton: #a85a06;
+  --woof-gris-texto: #6f6058;
+
   --woof-radio: 1.5rem;
   --woof-sombra: 0 6px 20px rgba(87, 63, 51, 0.07);
 
