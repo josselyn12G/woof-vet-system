@@ -3,7 +3,7 @@ Pruebas de los avisos: se guardan para la campana, salen por correo, se reintent
 recordatorios de citas y vacunas. Los avisos de citas llegan por los eventos de citas (citas/eventos.py).
 """
 import re
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 from io import StringIO
 from pathlib import Path
@@ -17,8 +17,9 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from citas.eventos import anunciar_al_confirmar, cita_agendada
+from citas.eventos import anunciar_al_confirmar, cita_agendada, en_silencio
 from citas.models import Cita, EstadoCita
+from citas.services import AgendaService
 from citas.tests import crear_horario, crear_servicio, crear_veterinario
 from cuentas.models import Roles
 from historial.models import Vacuna, VacunaAplicada
@@ -446,6 +447,37 @@ class EventosDeCitasTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             anunciar_al_confirmar(cita_agendada, self.cita)
         self.assertEqual(Notificacion.objects.filter(cita=self.cita, tipo=TipoNotificacion.AGENDADA).count(), 2)
+
+    def reserva(self):
+        """Los datos para agendar mañana a las 9:00 con un veterinario que publicó ese horario."""
+        fecha = timezone.localdate() + timedelta(days=1)
+        self.cita.servicio.veterinarios.add(self.cita.veterinario)
+        crear_horario(self.cita.veterinario, time(9), time(12), fecha=fecha)
+        return {'mascota': self.cita.mascota, 'veterinario': self.cita.veterinario, 'servicio': self.cita.servicio,
+                'inicio': timezone.make_aware(datetime.combine(fecha, time(9)))}
+
+    def tipos(self, cita):
+        return list(Notificacion.objects.filter(cita=cita).order_by('pk').values_list('tipo', flat=True))
+
+    def test_agendar_reprogramar_y_cancelar_sin_pasar_por_una_vista_avisan_a_los_dos(self):
+        """El API o el asistente llaman directo a AgendaService: los avisos salen igual."""
+        reserva = self.reserva()
+        with self.captureOnCommitCallbacks(execute=True):
+            cita = AgendaService.agendar(**reserva)
+        self.assertEqual(self.tipos(cita), [TipoNotificacion.AGENDADA] * 2)
+        with self.captureOnCommitCallbacks(execute=True):
+            cita = AgendaService.reprogramar(cita, cita.inicio + timedelta(hours=1))
+        with self.captureOnCommitCallbacks(execute=True):
+            AgendaService.cancelar(cita, cancelada_por=cita.mascota.dueno)
+        self.assertEqual(self.tipos(cita)[2:],
+                         [TipoNotificacion.REPROGRAMADA] * 2 + [TipoNotificacion.CANCELADA] * 2)
+
+    def test_en_silencio_no_se_avisa_a_nadie(self):
+        """La demo crea sus citas sin mandar correos a las cuentas de ejemplo."""
+        reserva = self.reserva()
+        with self.captureOnCommitCallbacks(execute=True), en_silencio():
+            AgendaService.agendar(**reserva)
+        self.assertFalse(Notificacion.objects.exists())
 
     def test_si_la_transaccion_no_se_confirma_nadie_recibe_el_evento(self):
         with self.captureOnCommitCallbacks(execute=False):

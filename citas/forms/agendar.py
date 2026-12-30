@@ -7,6 +7,7 @@ from django.utils import timezone
 from mascotas.services import MascotaService
 
 from ..services import CitaService, ServicioService
+from ..services.horarios import validar_fecha_no_pasada
 from .campos import VeterinarioOpcion
 
 
@@ -45,10 +46,7 @@ class AgendarCitaForm(forms.Form):
         self.servicios = ServicioService.opciones_para_agendar()
 
     def clean_fecha(self):
-        fecha = self.cleaned_data['fecha']
-        if fecha < timezone.localdate():
-            raise forms.ValidationError('Ese día ya pasó: elige hoy o una fecha futura.')
-        return fecha
+        return validar_fecha_no_pasada(self.cleaned_data['fecha'])
 
     def clean(self):
         """
@@ -74,10 +72,7 @@ class ReprogramarCitaForm(forms.Form):
     hora = forms.TimeField(label='Nueva hora', input_formats=['%H:%M'])
 
     def clean_fecha(self):
-        fecha = self.cleaned_data['fecha']
-        if fecha < timezone.localdate():
-            raise forms.ValidationError('Ese día ya pasó: elige hoy o una fecha futura.')
-        return fecha
+        return validar_fecha_no_pasada(self.cleaned_data['fecha'])
 
     def clean(self):
         datos = super().clean()

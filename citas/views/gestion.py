@@ -12,7 +12,6 @@ from cuentas.mixins import AdministradorRequeridoMixin
 from compartido.graficos import columnas, dona, grafico_de_linea
 
 from ..forms import FiltroCitasForm, IndicadoresForm
-from ..eventos import anunciar_al_confirmar, cita_cancelada
 from ..services import VISTAS_GESTION, AgendaService, CitaService, EstadisticasService, HorarioService
 from ..services.horarios import semana_pedida
 
@@ -73,12 +72,10 @@ class GestionCancelarCitaView(AdministradorRequeridoMixin, View):
     def post(self, request, pk):
         cita = get_object_or_404(CitaService.todas(), pk=pk)
         try:
-            AgendaService.cancelar(cita)
+            AgendaService.cancelar(cita, cancelada_por=request.user, motivo=request.POST.get('motivo', '')[:200])
         except ValidationError as error:
             messages.error(request, error.messages[0])
         else:
-            motivo = request.POST.get('motivo', '')[:200]
-            anunciar_al_confirmar(cita_cancelada, cita, cancelada_por=request.user, motivo=motivo)
             messages.success(request, f'Se canceló la cita de {cita.mascota}. El horario quedó libre.')
         destino = request.POST.get('volver', '')
         if not destino.startswith(reverse('citas:gestion_citas')):

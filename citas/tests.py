@@ -537,7 +537,7 @@ class AgendaServiceTests(TestCase):
     def test_cancelar_libera_el_turno(self):
         """El mismo turno se puede volver a agendar: la UniqueConstraint ignora las canceladas."""
         cita = self.agendar(self.hora(9))
-        AgendaService.cancelar(cita)
+        AgendaService.cancelar(cita, cita.mascota.dueno)
         self.assertEqual(cita.estado, EstadoCita.CANCELADA)
         self.assertEqual(self.agendar(self.hora(9)).estado, EstadoCita.CONFIRMADA)
 
@@ -546,7 +546,7 @@ class AgendaServiceTests(TestCase):
         cita.estado = EstadoCita.ATENDIDA
         cita.save()
         with self.assertRaisesMessage(ValidationError, 'Solo se puede cancelar una cita confirmada'):
-            AgendaService.cancelar(cita)
+            AgendaService.cancelar(cita, cita.mascota.dueno)
 
     def test_la_base_rechaza_dos_citas_activas_a_la_misma_hora(self):
         """Aunque alguien se salte AgendaService, la UniqueConstraint lo impide."""
@@ -743,7 +743,7 @@ class ReprogramarTests(TestCase):
             AgendaService.reprogramar(self.cita, timezone.now() - timedelta(hours=1))
 
     def test_una_cita_cancelada_o_que_ya_empezo_no_se_reprograma(self):
-        AgendaService.cancelar(self.cita)
+        AgendaService.cancelar(self.cita, self.cita.mascota.dueno)
         with self.assertRaisesMessage(ValidationError, 'Solo se puede reprogramar'):
             AgendaService.reprogramar(self.cita, self.hora(10))
 
@@ -795,7 +795,7 @@ class ReprogramarTests(TestCase):
         self.assertContains(self.client.get(reverse('citas:mis_citas')), self.url)
 
     def test_una_cita_cancelada_vuelve_a_mis_citas_con_aviso(self):
-        AgendaService.cancelar(self.cita)
+        AgendaService.cancelar(self.cita, self.cita.mascota.dueno)
         self.client.force_login(self.cliente)
         self.assertRedirects(self.client.get(self.url), reverse('citas:mis_citas'))
 
@@ -882,7 +882,7 @@ class AnticipacionMinimaTests(TestCase):
         """La anticipación es para elegir un turno nuevo; una cita que ya existe se cancela hasta que empieza."""
         cita = self.agendar(self.hora(9, 30))
         with self.a_las(9, 0):
-            AgendaService.cancelar(cita)
+            AgendaService.cancelar(cita, cita.mascota.dueno)
         self.assertEqual(cita.estado, EstadoCita.CANCELADA)
 
 
@@ -1959,7 +1959,7 @@ class FiltroPorMascotaTests(TestCase):
         self.assertIn(('proximas', 'Próximas', 1), respuesta.context['pestanas'])
 
     def test_el_filtro_se_combina_con_la_pestana(self):
-        AgendaService.cancelar(self.cita_milo)
+        AgendaService.cancelar(self.cita_milo, self.cita_milo.mascota.dueno)
         respuesta = self.mis_citas(vista='canceladas', mascota=self.milo.pk)
         self.assertEqual(self.citas_mostradas(respuesta), [self.cita_milo])
         self.assertEqual(self.citas_mostradas(self.mis_citas(vista='canceladas', mascota=self.luna.pk)), [])
@@ -2103,6 +2103,50 @@ class IndicadoresTests(TestCase):
         self.assertContains(respuesta, 'un año como máximo')
 
 
+class ReglasSinFormularioTests(TestCase):
+    """Los services cumplen las reglas que antes solo revisaban los formularios."""
+
+    def setUp(self):
+        self.veterinario = crear_veterinario()
+        self.hoy = timezone.localdate()
+
+    def bloque(self, inicio=time(9), fin=time(12), dias=3, **datos):
+        return HorarioVeterinario(veterinario=self.veterinario, fecha=self.hoy + timedelta(days=dias),
+                                  hora_inicio=inicio, hora_fin=fin, **datos)
+
+    def test_no_se_publica_horario_en_un_dia_que_ya_paso(self):
+        with self.assertRaises(ValidationError) as error:
+            HorarioService.guardar_bloque(self.bloque(dias=-1))
+        self.assertIn('fecha', error.exception.message_dict)
+        self.assertFalse(HorarioVeterinario.objects.exists())
+
+    def test_no_se_cruzan_los_bloques(self):
+        HorarioService.guardar_bloque(self.bloque())
+        with self.assertRaisesMessage(ValidationError, 'Se cruza con otro bloque'):
+            HorarioService.guardar_bloque(self.bloque(inicio=time(11), fin=time(13)))
+
+    def test_recortar_un_bloque_no_deja_una_cita_afuera(self):
+        bloque = HorarioService.guardar_bloque(self.bloque())
+        servicio = crear_servicio()
+        servicio.veterinarios.add(self.veterinario)
+        AgendaService.agendar(crear_mascota(crear_usuario('ana')), self.veterinario, servicio,
+                              timezone.make_aware(datetime.combine(bloque.fecha, time(11))))
+        bloque.hora_fin = time(11)
+        with self.assertRaisesMessage(ValidationError, 'quedaría fuera del bloque'):
+            HorarioService.guardar_bloque(bloque)
+
+    def test_no_se_repite_el_nombre_de_un_servicio(self):
+        crear_servicio(nombre='Vacunación')
+        with self.assertRaises(ValidationError) as error:
+            ServicioService.guardar(Servicio(nombre=' vacunación ', duracion_min=20, precio=Decimal('18')))
+        self.assertEqual(error.exception.message_dict, {'nombre': ['Ya existe un servicio con ese nombre.']})
+
+    def test_guardar_un_servicio_con_sus_veterinarios(self):
+        servicio = ServicioService.guardar(Servicio(nombre='Baño', duracion_min=20, precio=Decimal('18')),
+                                           [self.veterinario])
+        self.assertEqual(list(servicio.veterinarios.all()), [self.veterinario])
+
+
 class EjemploDelDocumentoTests(TestCase):
     """
     Casos del plan de pruebas con el ejemplo del documento: la Dra. Paredes atiende de 09:00 a 13:00 y ya tiene
@@ -2153,7 +2197,7 @@ class EjemploDelDocumentoTests(TestCase):
             precio=Decimal('25.00'),
         )
         with self.assertRaisesMessage(ValidationError, 'ya empezó'):
-            AgendaService.cancelar(empezada)
+            AgendaService.cancelar(empezada, empezada.mascota.dueno)
         empezada.refresh_from_db()
         self.assertEqual(empezada.estado, EstadoCita.CONFIRMADA)
 

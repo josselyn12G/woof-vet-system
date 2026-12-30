@@ -5,6 +5,8 @@ El catálogo de servicios de la clínica.
   si cambia un servicio, quién lo atiende o la verificación de un veterinario.
 - ESTADOS_SERVICIO: el filtro de estado del catálogo, del valor en la URL a la condición.
 """
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import ProtectedError, Q
 
 from citas.models import Servicio
@@ -65,6 +67,38 @@ class ServicioService:
     def nombre_repetido(nombre, excluir_pk=None):
         """True si otro servicio ya se llama así: "Vacunación" y "vacunación" son el mismo."""
         return Servicio.objects.filter(nombre__iexact=nombre).exclude(pk=excluir_pk).exists()
+
+    @staticmethod
+    def validar_nombre(nombre, excluir_pk=None):
+        """El nombre sin espacios de más; lanza ValidationError si otro servicio ya se llama así."""
+        nombre = ' '.join(nombre.split())
+        if ServicioService.nombre_repetido(nombre, excluir_pk):
+            raise ValidationError('Ya existe un servicio con ese nombre.')
+        return nombre
+
+    @staticmethod
+    def con_los_ocultos(servicio, elegidos, visibles):
+        """
+        Los veterinarios elegidos más los que ya lo atendían y no se ofrecen en la lista (sin verificar o
+        desactivados): guardar el servicio no debe quitárselo a nadie sin que el administrador lo vea.
+        """
+        if not servicio.pk:
+            return list(elegidos)
+        return list(elegidos) + list(servicio.veterinarios.exclude(pk__in=visibles))
+
+    @staticmethod
+    def guardar(servicio, veterinarios=None):
+        """Revisa y guarda el servicio y, si se envían, quiénes lo atienden."""
+        try:
+            servicio.nombre = ServicioService.validar_nombre(servicio.nombre, servicio.pk)
+        except ValidationError as error:
+            raise ValidationError({'nombre': error.messages})
+        servicio.full_clean()
+        with transaction.atomic():
+            servicio.save()
+            if veterinarios is not None:
+                servicio.veterinarios.set(veterinarios)
+        return servicio
 
     @staticmethod
     def lo_atiende(servicio, veterinario):
