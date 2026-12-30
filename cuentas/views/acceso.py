@@ -33,7 +33,7 @@ class RegistroView(CreateView):
 
     def form_valid(self, form):
         respuesta = super().form_valid(form)
-        if enviar_verificacion(self.request, self.object):
+        if enviar_verificacion(self.object, self.request.build_absolute_uri('/')):
             messages.success(self.request, f'¡Listo! Creaste tu cuenta. Te enviamos un enlace a {self.object.email} '
                                            'para verificar tu correo; ya puedes iniciar sesión.')
         else:
