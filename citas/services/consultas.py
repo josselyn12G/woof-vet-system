@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from citas.models import Cita, EstadoCita, HorarioVeterinario
 from citas.services.formato import minutos, texto_duracion
-from cuentas.models import Roles
+from cuentas.models import ROLES_DE_GESTION, Roles
 from cuentas.services import VERIFICADO
 
 VISTAS_CITAS = {'proximas': 'Próximas', 'pasadas': 'Pasadas', 'canceladas': 'Canceladas'}
@@ -101,7 +101,7 @@ class CitaService:
         hoy = timezone.localdate()
         citas = con_foto_de_la_mascota(
             Cita.objects.filter(veterinario=veterinario, inicio__date=fecha)
-            .select_related('mascota', 'mascota__dueno', 'servicio', 'consulta')
+            .select_related('mascota', 'mascota__dueno', 'servicio', 'veterinario', 'consulta', 'calificacion')
             .order_by('inicio')
         )
         for cita in citas:
@@ -149,13 +149,13 @@ class CitaService:
         }
 
     @staticmethod
-    def de_la_clinica(vista='proximas', buscar='', estado='', veterinario=None, servicio=None):
+    def de_la_clinica(vista='proximas', buscar='', estado='', veterinario=None, servicio=None, citas=None):
         """
         Todas las citas de la clínica con los filtros de la gestión (todos opcionales). Un estado inventado en
-        la URL se ignora.
+        la URL se ignora. citas son las que se filtran, si no son todas (por ejemplo, visibles_para()).
         """
         ahora = timezone.now()
-        citas = Cita.objects.select_related('mascota', 'mascota__dueno', 'servicio', 'veterinario')
+        citas = (Cita.objects.all() if citas is None else citas).select_related('mascota', 'mascota__dueno', 'servicio', 'veterinario')
         if vista == 'hoy':
             citas = citas.filter(inicio__date=timezone.localdate()).order_by('inicio')
         elif vista == 'proximas':
@@ -219,6 +219,21 @@ class CitaService:
         return Cita.objects.all()
 
     @staticmethod
+    def con_detalle(citas):
+        """Lo que muestra el API de cada cita, en una sola consulta y sin los bytes de la foto."""
+        return citas.select_related('mascota__dueno', 'servicio', 'veterinario', 'calificacion',
+                                    'consulta').defer('mascota__foto')
+
+    @staticmethod
+    def visibles_para(usuario):
+        """
+        Las citas que cada rol puede ver: el cliente, las de sus mascotas; el veterinario, las suyas; el
+        administrador y el superadministrador, todas. Otro rol no ve ninguna.
+        """
+        consulta = CITAS_VISIBLES_POR_ROL.get(usuario.rol)
+        return consulta(usuario) if consulta else Cita.objects.none()
+
+    @staticmethod
     def de_las_mascotas_de(cliente):
         """Solo las citas de las mascotas del cliente: la de otro cliente no está (404, como si no existiera)."""
         return Cita.objects.filter(mascota__dueno=cliente)
@@ -227,3 +242,10 @@ class CitaService:
     def atendidas_por(veterinario):
         """Solo las citas del veterinario: la de otro no está (404)."""
         return Cita.objects.filter(veterinario=veterinario)
+
+
+CITAS_VISIBLES_POR_ROL = {
+    Roles.CLIENTE: CitaService.de_las_mascotas_de,
+    Roles.VETERINARIO: CitaService.atendidas_por,
+    **{rol: lambda usuario: CitaService.todas() for rol in ROLES_DE_GESTION},
+}
