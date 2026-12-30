@@ -1,6 +1,5 @@
 """Las especies y razas del catálogo (superadministrador)."""
 from django import forms
-from django.utils.text import slugify
 
 from cuentas.forms import con_estilo_del_panel
 
@@ -30,21 +29,17 @@ class EspecieForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         con_estilo_del_panel(self)
 
-    def clean_nombre(self):
-        nombre = sin_espacios_de_mas(self.cleaned_data['nombre'])
-        if CatalogoService.especie_repetida(nombre, self.instance.pk):
-            raise forms.ValidationError('Ya existe una especie con ese nombre.')
-        if not self.instance.pk:
-            codigo = slugify(nombre)
-            if not codigo:
-                raise forms.ValidationError('El nombre debe tener letras.')
-            if CatalogoService.codigo_usado(codigo):
-                raise forms.ValidationError('Ya existe una especie con un nombre casi igual.')
-            self.instance.codigo = codigo
-        return nombre
-
     def clean_plural(self):
         return sin_espacios_de_mas(self.cleaned_data['plural'])
+
+    def _post_clean(self):
+        """Con los datos ya en la instancia, el service arma el código y revisa que el nombre no se repita."""
+        super()._post_clean()
+        if 'nombre' not in self.errors:
+            try:
+                CatalogoService.preparar_especie(self.instance)
+            except forms.ValidationError as error:
+                self._update_errors(error)
 
 
 class EspecieOpcion(forms.ModelChoiceField):

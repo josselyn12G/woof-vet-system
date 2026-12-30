@@ -7,9 +7,10 @@ tocar visibles_para().
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.db.models import Count, Q
+from django.db.models import Count, ProtectedError, Q
 from django.utils import timezone
 
+from compartido.errores import Conflicto
 from cuentas.models import ROLES_DE_GESTION, Roles
 from mascotas.models import Especie, Mascota
 
@@ -43,6 +44,29 @@ class MascotaService:
         """
         consulta = MASCOTAS_VISIBLES_POR_ROL.get(usuario.rol)
         return consulta(usuario) if consulta else Mascota.objects.none()
+
+    @staticmethod
+    def buscar_visibles(usuario, texto='', especie=''):
+        """Las que puede abrir, por nombre, filtradas por texto y por el código de la especie."""
+        mascotas = MascotaService.visibles_para(usuario).order_by('nombre')
+        if texto:
+            mascotas = mascotas.filter(filtro_de_busqueda(texto))
+        if especie:
+            mascotas = mascotas.filter(especie__codigo=especie)
+        return mascotas
+
+    @staticmethod
+    def editables_por(usuario):
+        """Las fichas que puede corregir o borrar: el cliente, las suyas; el superadministrador, todas."""
+        return MascotaService.fichas() if usuario.es_superadmin else MascotaService.del_dueno(usuario)
+
+    @staticmethod
+    def eliminar(mascota):
+        """Borra la ficha con sus citas. Si ya la atendieron no se borra: se perdería su historia clínica."""
+        try:
+            mascota.delete()
+        except ProtectedError:
+            raise Conflicto(f'{mascota.nombre} ya tiene historia clínica y no se puede eliminar.', 'con_historia') from None
 
     @staticmethod
     def nombre_repetido(dueno, nombre, excluir_pk=None):
