@@ -19,6 +19,7 @@ class Cita(models.Model):
     - veterinario y servicio usan PROTECT: uno con citas no se borra, así no se pierde la agenda.
     - fin es el inicio más la duración del servicio; lo calcula AgendaService, no el usuario.
     - precio es una copia del precio al agendar: si el servicio cambia de precio, la cita conserva el acordado.
+    - sintomas es lo que el dueño le contó al asistente antes de agendar; el veterinario lo ve en el resumen.
     - Como red de seguridad en la base, dos citas activas del mismo veterinario no empiezan a la misma hora.
       Las canceladas no cuentan, así su turno vuelve a quedar libre.
     """
@@ -34,6 +35,7 @@ class Cita(models.Model):
     fin = models.DateTimeField()
     precio = models.DecimalField(max_digits=8, decimal_places=2)
     motivo = models.CharField(max_length=200, blank=True)
+    sintomas = models.TextField('síntomas', max_length=1000, blank=True)
     estado = models.CharField(max_length=12, choices=EstadoCita.choices, default=EstadoCita.CONFIRMADA)
     creado = models.DateTimeField(auto_now_add=True)
 

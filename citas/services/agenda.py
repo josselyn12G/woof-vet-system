@@ -122,7 +122,7 @@ class AgendaService:
         return turnos
 
     @staticmethod
-    def agendar(mascota, veterinario, servicio, inicio, motivo=''):
+    def agendar(mascota, veterinario, servicio, inicio, motivo='', sintomas=''):
         """
         Crea la cita ya confirmada, o lanza ValidationError si el turno no es válido.
 
@@ -156,6 +156,7 @@ class AgendaService:
                     fin=inicio + timedelta(minutes=servicio.duracion_min),
                     precio=servicio.precio,
                     motivo=motivo,
+                    sintomas=sintomas,
                 )
             except IntegrityError:
                 raise turno_ocupado()
