@@ -1,36 +1,27 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Woof en la web
 
-## Getting Started
+La web de Woof en Next.js. Muestra las pantallas; los datos y las reglas están en el API de Django (`/api/v1/`, documentado en `/api/docs/`).
 
-First, run the development server:
+## Correrla en tu computadora
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. En la raíz del repositorio, agrega `WEB_URL=http://localhost:3000` al `.env` y arranca Django: `python manage.py runserver`.
+2. En esta carpeta: `npm install` y `npm run dev`.
+3. Abre <http://localhost:3000>.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Si Django corre en otra dirección, copia `.env.example` como `.env.local` y cambia `API_URL`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Cómo está armada
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `next.config.ts` pasa `/api/` a Django. El navegador solo habla con este dominio, así la cookie de sesión funciona sin CORS.
+- `src/lib/api.ts` es el único lugar que llama al API: pone el token CSRF y convierte los errores en `ErrorDelApi`.
+- `src/lib/useApi.ts` lee una ruta y `src/lib/useGuardar.ts` envía un formulario.
+- `src/components/Sesion.tsx` dice quién entró. `<Solo roles={[...]}>` muestra una página solo a esos roles; quien de verdad protege los datos es el API.
+- `src/components/ui.tsx` tiene las piezas comunes: tarjetas, filtros, diálogos, páginas.
 
-## Learn More
+## En Vercel
 
-To learn more about Next.js, take a look at the following resources:
+Define `API_URL` con la dirección de Django en Render, y en Render `WEB_URL` con la dirección de Vercel. Al cambiar `API_URL` hay que volver a desplegar.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Antes de subir cambios
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`npm run lint`, `npm run format:check` y `npm run build`: es lo mismo que revisa el CI.
