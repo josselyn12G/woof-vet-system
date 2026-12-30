@@ -217,6 +217,7 @@ DOBLE_FACTOR = os.environ.get('DJANGO_DOBLE_FACTOR', 'True') == 'True'
 CORREO_AVISOS = os.environ.get('DJANGO_CORREO_AVISOS', 'True') == 'True'
 
 SERVIDOR_DE_CORREO = 'compartido.correo.CorreoGmail'
+PROVEEDORES_DE_IDENTIDAD = {}
 
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.gmail.com'

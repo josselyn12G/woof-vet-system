@@ -13,7 +13,7 @@ from unittest.mock import patch
 from django.core import mail
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -26,6 +26,7 @@ from .models import Ciudad, Pais, PerfilVeterinario, Provincia, Roles, Usuario
 from .validators import CEDULA_NO_VALIDA, validar_cedula
 from .services import PoliticaDeCuentas, UbicacionService, completar_login, iniciar_login_pendiente
 from .services.correo import bytes_del_logo, crear_correo, enviar_correo, saludo
+from .services.identidad import Identidad, IdentidadFalsa, IdentidadRechazada, proveedor_de_identidad
 from .services.doble_factor import MAX_INTENTOS_CODIGO
 
 
@@ -820,6 +821,23 @@ class CorreoGmailTests(TestCase):
     def test_traduce_las_fallas_de_la_red_a_correo_no_enviado(self):
         with patch(SMTP_SEND, side_effect=OSError('SMTP caído')), self.assertRaises(CorreoNoEnviado):
             enviar_correo(crear_usuario(), 'Tu código', 'cuentas/correos/codigo', {'codigo': '1', 'minutos': 5})
+
+
+class ProveedorDeIdentidadTests(SimpleTestCase):
+    """La interfaz que cumplen Google y Microsoft, probada con el proveedor falso."""
+
+    @override_settings(PROVEEDORES_DE_IDENTIDAD={'falso': 'cuentas.services.identidad.IdentidadFalsa'})
+    def test_un_proveedor_se_registra_en_settings(self):
+        proveedor = proveedor_de_identidad('falso')
+        self.assertIn('state=abc', proveedor.url_de_autorizacion('abc', 'https://woof.ec/volver'))
+        ana = Identidad('falso', '42', 'ana@woof.ec', correo_verificado=True)
+        with patch.dict(IdentidadFalsa.identidades, {'codigo-bueno': ana}):
+            self.assertEqual(proveedor.identificar('codigo-bueno', 'https://woof.ec/volver'), ana)
+            with self.assertRaises(IdentidadRechazada):
+                proveedor.identificar('codigo-malo', 'https://woof.ec/volver')
+
+    def test_un_proveedor_que_no_esta_registrado_no_existe(self):
+        self.assertIsNone(proveedor_de_identidad('otro'))
 
 
 class PerfilVeterinarioTests(TestCase):
