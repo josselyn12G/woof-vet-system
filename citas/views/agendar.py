@@ -1,6 +1,4 @@
 """Core del cliente: agendar una cita (con su calendario en JSON), ver Mis citas, cancelar y reprogramar."""
-from datetime import date
-
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
@@ -18,7 +16,7 @@ from ..services import (
     TEXTO_ESTRELLAS, VISTAS_CITAS, AgendaService, CalificacionService, CitaService, ServicioService,
 )
 from ..services.formato import datos_de_confirmacion
-from ..services.horarios import leer_fecha
+from ..services.horarios import leer_fecha, leer_mes
 
 
 class AgendarCitaView(ClienteRequeridoMixin, FormView):
@@ -79,15 +77,9 @@ def es_fetch(request):
     return request.headers.get('X-Requested-With') == 'fetch'
 
 
-
 def mes_pedido(request):
     """(anio, mes) de ?mes=2026-11, o None si falta o no es válido."""
-    try:
-        anio, mes = (int(parte) for parte in request.GET.get('mes', '').split('-'))
-        date(anio, mes, 1)
-    except ValueError:
-        return None
-    return anio, mes
+    return leer_mes(request.GET.get('mes', ''))
 
 
 def servicio_pedido(request):

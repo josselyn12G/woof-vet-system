@@ -42,6 +42,12 @@ def leer_fecha(texto):
         return None
 
 
+def leer_mes(texto):
+    """"2026-11" -> (2026, 11); None si viene vacío o inventado."""
+    fecha = leer_fecha(f'{texto}-01')
+    return (fecha.year, fecha.month) if fecha else None
+
+
 def validar_fecha_no_pasada(fecha):
     """No se agenda ni se publica horario en un día que ya pasó."""
     if fecha < timezone.localdate():
@@ -155,7 +161,7 @@ class HorarioService:
         citas = con_foto_de_la_mascota(
             Cita.objects.filter(veterinario=veterinario, inicio__date__range=(lunes, domingo))
             .exclude(estado=EstadoCita.CANCELADA)
-            .select_related('mascota', 'mascota__dueno', 'servicio')
+            .select_related('mascota', 'mascota__dueno', 'servicio', 'veterinario', 'consulta', 'calificacion')
             .order_by('inicio')
         )
         for cita in citas:
