@@ -111,8 +111,8 @@ class CitaSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Cita
-        fields = ['id', 'estado', 'inicio', 'fin', 'precio', 'motivo', 'mascota', 'dueno', 'servicio', 'veterinario',
-                  'calificacion', 'acciones']
+        fields = ['id', 'estado', 'inicio', 'fin', 'precio', 'motivo', 'sintomas', 'mascota', 'dueno', 'servicio',
+                  'veterinario', 'calificacion', 'acciones']
 
 
 class FiltrosDeCitasSerializer(serializers.Serializer):
@@ -132,6 +132,8 @@ class AgendarSerializer(serializers.Serializer):
     veterinario = serializers.PrimaryKeyRelatedField(queryset=CitaService.veterinarios(activos=True))
     inicio = serializers.DateTimeField()
     motivo = serializers.CharField(max_length=200, required=False, default='', allow_blank=True)
+    sintomas = serializers.CharField(max_length=1000, required=False, default='', allow_blank=True,
+                                     help_text='Lo que el dueño le contó al asistente.')
 
 
 class CancelarSerializer(serializers.Serializer):

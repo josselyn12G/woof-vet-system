@@ -1,0 +1,11 @@
+"""
+La inteligencia artificial de Woof: ayuda antes de la cita (el agente), al empezarla (el resumen) y durante la
+consulta (el dictado). Nunca decide: todo lo que produce lo confirma una persona.
+
+- asistente: lo que Woof le pide a una IA (la interfaz) y cuál se usa.
+- gemini: el adaptador de Google Gemini.
+- privacidad y ficha: qué se le cuenta del animal y qué se calla de su dueño.
+- resumen: el caso en pocas líneas para el veterinario.
+
+No tiene modelos: lee a través de los services de las otras apps, con los permisos de quien pregunta.
+"""

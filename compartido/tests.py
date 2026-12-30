@@ -43,7 +43,7 @@ class SinCacheEnLasPruebasTests(TestCase):
         self.assertEqual(calcular.call_count, 2)
 
 
-APPS = ('compartido', 'cuentas', 'mascotas', 'citas', 'historial', 'notificaciones', 'panel', 'api')
+APPS = ('compartido', 'cuentas', 'mascotas', 'citas', 'historial', 'notificaciones', 'panel', 'ia', 'api')
 
 
 def dependencias_entre_apps():

@@ -53,6 +53,12 @@ API
     /api/docs/. Usa la misma cookie de sesión del sitio: el navegador nunca guarda un token. WEB_URL es la
     dirección de la web en Next.js (https://woof.vercel.app); con ella Django acepta sus formularios (CSRF).
 
+Inteligencia artificial
+    ASISTENTE_DE_IA es la clase que habla con la IA (ia/asistente.py). Con GEMINI_API_KEY se usa Google Gemini, con el
+    modelo de GEMINI_MODELO. Sin la clave (y siempre en las pruebas) Woof funciona igual, con sus planes B: el resumen
+    se arma con la ficha y el chat ofrece el calendario. Cada persona puede pedirle 15 cosas por minuto, para que una
+    sola no agote la cuota gratis.
+
 Caché
     Los catálogos que casi no cambian se guardan en la memoria de cada proceso (compartido/cache.py). En las
     pruebas se usa DummyCache para que una prueba no vea lo que guardó otra; las pruebas del caché lo encienden
@@ -122,6 +128,7 @@ INSTALLED_APPS = [
     'historial',
     'notificaciones',
     'panel',
+    'ia',
     'api',
 ]
 
@@ -238,6 +245,12 @@ if 'test' in sys.argv:
 
 AVISOS_EN_SEGUNDO_PLANO = 'test' not in sys.argv
 
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
+GEMINI_MODELO = os.environ.get('GEMINI_MODELO') or 'gemini-3.8-flash'
+ASISTENTE_DE_IA = (
+    'ia.gemini.AsistenteGemini' if GEMINI_API_KEY and 'test' not in sys.argv else 'ia.asistente.AsistenteDeRespaldo'
+)
+
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': ['api.autenticacion.SesionDeWoof'],
@@ -247,6 +260,7 @@ REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'api.paginacion.Paginacion',
     'DEFAULT_SCHEMA_CLASS': 'api.esquema.EsquemaDeWoof',
     'EXCEPTION_HANDLER': 'api.errores.responder_error',
+    'DEFAULT_THROTTLE_RATES': {'ia': '15/min'},
     'TEST_REQUEST_DEFAULT_FORMAT': 'json',
 }
 
@@ -278,7 +292,7 @@ LOGGING = {
     },
     'loggers': {
         **{app: {'handlers': ['consola'], 'level': 'INFO', 'propagate': False}
-           for app in ('compartido', 'cuentas', 'mascotas', 'citas', 'historial', 'notificaciones', 'panel', 'api')},
+           for app in ('compartido', 'cuentas', 'mascotas', 'citas', 'historial', 'notificaciones', 'panel', 'ia', 'api')},
         'django.request': {'handlers': ['consola'], 'level': 'ERROR', 'propagate': False},
     },
 }
