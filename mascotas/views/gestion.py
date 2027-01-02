@@ -4,7 +4,9 @@ Gestión de la clínica: todas las mascotas (administrador) y su ficha completa 
 El superadministrador además crea, corrige y elimina la ficha de cualquier mascota, y puede cambiar su dueño.
 """
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.http import Http404
+from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
@@ -92,5 +94,10 @@ class MascotaGestionDeleteView(MascotaGestionadaMixin, DeleteView):
         return contexto
 
     def form_valid(self, form):
-        messages.success(self.request, f'Se eliminó la ficha de {self.object.nombre}.')
-        return super().form_valid(form)
+        try:
+            MascotaService.eliminar(self.object)
+        except ValidationError as error:
+            messages.error(self.request, error.messages[0])
+        else:
+            messages.success(self.request, f'Se eliminó la ficha de {self.object.nombre}.')
+        return redirect(self.success_url)

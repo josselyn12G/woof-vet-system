@@ -2,6 +2,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
@@ -12,6 +13,24 @@ from citas.services.formato import minutos
 def porcentaje(parte, total):
     """Con un decimal, como el ejemplo del documento (80 ÷ 240 = 33,3 %); 0 si no hay total."""
     return round(parte * 100 / total, 1) if total else 0
+
+
+DIAS_POR_DEFECTO = 30
+DIAS_MAXIMOS = 366
+
+
+def ultimos_dias(dias=DIAS_POR_DEFECTO):
+    """(desde, hasta) de los últimos días, contando hoy."""
+    hoy = timezone.localdate()
+    return hoy - timedelta(days=dias - 1), hoy
+
+
+def validar_rango(desde, hasta):
+    """El reporte no acepta fechas al revés ni más de un año, porque sería muy lento."""
+    if desde > hasta:
+        raise ValidationError('La fecha "desde" debe ser anterior o igual a "hasta".')
+    if (hasta - desde).days >= DIAS_MAXIMOS:
+        raise ValidationError('Elige un rango de un año como máximo.')
 
 
 class EstadisticasService:

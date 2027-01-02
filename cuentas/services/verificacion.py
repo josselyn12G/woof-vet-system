@@ -7,7 +7,9 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
-from .correo import FALLAS_DEL_CORREO, enviar_correo_con_enlace
+from compartido.correo import CorreoNoEnviado
+
+from .correo import enviar_correo_con_enlace
 
 registro = logging.getLogger(__name__)
 
@@ -26,18 +28,20 @@ class TokenDeVerificacion(PasswordResetTokenGenerator):
 token_de_verificacion = TokenDeVerificacion()
 
 
-def enlace_de_verificacion(request, usuario):
-    """La URL absoluta, con el id y el token, que verifica el correo del usuario."""
+def enlace_de_verificacion(usuario, sitio):
+    """La URL absoluta, con el id y el token, que verifica el correo del usuario. sitio es https://woof.ec."""
     uid = urlsafe_base64_encode(force_bytes(usuario.pk))
     ruta = reverse('cuentas:verificar_correo', args=[uid, token_de_verificacion.make_token(usuario)])
-    return request.build_absolute_uri(ruta)
+    return sitio.rstrip('/') + ruta
 
 
-def enviar_verificacion(request, usuario):
+def enviar_verificacion(usuario, sitio):
     """
     Envía el enlace para verificar el correo. Si el correo no sale (SMTP caído), no rompe el registro ni el cambio
     de datos (ni con un rechazo o un tiempo agotado): queda en el registro de errores y la persona puede pedirlo
     otra vez desde Mi cuenta. Devuelve True si se envió.
+
+    sitio es la dirección donde se abre el enlace: la del sitio en Django o la de la web en Next.js.
     """
     try:
         enviar_correo_con_enlace(
@@ -46,11 +50,11 @@ def enviar_verificacion(request, usuario):
             titulo='Verifica tu correo',
             texto='Confirma que este correo es tuyo para recibir los avisos de tus citas y poder recuperar tu contraseña.',
             boton='Verificar mi correo',
-            enlace=enlace_de_verificacion(request, usuario),
+            enlace=enlace_de_verificacion(usuario, sitio),
             aviso='El enlace vence en 3 días. Si no creaste una cuenta en Woof, ignora este correo.',
         )
         return True
-    except FALLAS_DEL_CORREO:
+    except CorreoNoEnviado:
         registro.exception('No se pudo enviar la verificación del correo a %s', usuario.email)
         return False
 

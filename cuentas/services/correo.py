@@ -2,24 +2,20 @@
 Los correos de Woof (el código del login, los enlaces de la cuenta y los avisos de las citas y vacunas).
 
 crear_correo() es la fábrica (patrón Factory) de todos ellos: recibe a quién, el asunto, la plantilla y los
-datos, y devuelve el correo armado en texto y en HTML con el logo adentro, listo para .send(). Así quien
-manda un correo no repite cómo se arma, y si cambia el formato (otro logo, otro remitente) cambia aquí solo.
+datos, y devuelve el Mensaje armado en texto y en HTML con el logo. Así quien manda un correo no repite cómo se
+arma, y si cambia el formato (otro logo, otro remitente) cambia aquí solo.
 
-FALLAS_DEL_CORREO son las fallas propias del envío: el servidor SMTP rechaza o se cae (SMTPException) o la red
-no responde a tiempo (OSError, que incluye los tiempos agotados). Solo estas activan el plan B; un error de
-programación (una plantilla rota, por ejemplo) no se esconde: sale como error para que se corrija.
+Quién lo entrega es otra responsabilidad: enviar_correo() se lo pide al servicio configurado (el patrón Adapter
+de compartido/correo.py). Si ese servicio falla lanza CorreoNoEnviado, y cada quien decide su plan B.
 """
-import smtplib
-from email.mime.image import MIMEImage
 from functools import lru_cache
 
 from django.contrib.staticfiles import finders
-from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 
-RUTA_LOGO = 'cuentas/img/logo-correo.png'
+from compartido.correo import Mensaje, servidor_de_correo
 
-FALLAS_DEL_CORREO = (smtplib.SMTPException, OSError)
+RUTA_LOGO = 'cuentas/img/logo-correo.png'
 
 
 def saludo(usuario):
@@ -40,32 +36,25 @@ def bytes_del_logo():
         return archivo.read()
 
 
-def adjuntar_logo(correo):
-    """Pone el logo dentro del correo (no como adjunto aparte); la plantilla lo muestra con src="cid:logo-woof"."""
-    correo.mixed_subtype = 'related'
-    datos = bytes_del_logo()
-    if datos is None:
-        return
-    logo = MIMEImage(datos)
-    logo.add_header('Content-ID', '<logo-woof>')
-    logo.add_header('Content-Disposition', 'inline', filename='logo-woof.png')
-    correo.attach(logo)
-
-
 def crear_correo(usuario, asunto, plantilla, contexto=None):
     """
     Arma un correo para el usuario con <plantilla>.txt y <plantilla>.html (por ejemplo 'cuentas/correos/codigo').
-    Las dos plantillas reciben el contexto más 'nombre' (el saludo). No lo envía: devuelve el correo.
+    Las dos plantillas reciben el contexto más 'nombre' (el saludo). No lo envía: devuelve el Mensaje.
     """
     contexto = {'nombre': saludo(usuario), **(contexto or {})}
-    correo = EmailMultiAlternatives(asunto, render_to_string(f'{plantilla}.txt', contexto), None, [usuario.email])
-    correo.attach_alternative(render_to_string(f'{plantilla}.html', contexto), 'text/html')
-    adjuntar_logo(correo)
-    return correo
+    return Mensaje(
+        para=usuario.email, asunto=asunto, texto=render_to_string(f'{plantilla}.txt', contexto),
+        html=render_to_string(f'{plantilla}.html', contexto), logo=bytes_del_logo(),
+    )
+
+
+def enviar_correo(usuario, asunto, plantilla, contexto=None):
+    """Arma el correo y lo envía. Lanza CorreoNoEnviado si el servicio falla."""
+    servidor_de_correo().enviar(crear_correo(usuario, asunto, plantilla, contexto))
 
 
 def enviar_correo_con_enlace(usuario, asunto, titulo, texto, boton, enlace, aviso):
     """Un correo con un botón (verificar el correo, crear una contraseña nueva...) con las plantillas de enlace."""
-    crear_correo(usuario, asunto, 'cuentas/correos/enlace', {
+    enviar_correo(usuario, asunto, 'cuentas/correos/enlace', {
         'titulo': titulo, 'texto': texto, 'boton': boton, 'enlace': enlace, 'aviso': aviso,
-    }).send()
+    })

@@ -1,0 +1,60 @@
+/* Identidad de Woof: los mismos valores que static/css/woof.css de Django */
+:root {
+  /* Colores de la marca */
+  --woof-marca: #ee9a35;
+  --woof-marca-hover: #c46a0a;
+  --woof-marron: #573f33;
+  --woof-marron-oscuro: #3b2a22;
+  --woof-gris-calido: #85746b;
+  --woof-noche: #1f1714;
+  --woof-naranja-100: #fdebd3;
+  --woof-ambar-400: #fbc164;
+  --woof-fondo-suave: #fafaf9;
+
+  /* Con texto encima o de texto: contrastan 4.5:1 con el blanco */
+  --woof-marca-boton: #a85a06;
+  --woof-gris-texto: #6f6058;
+
+  --woof-radio: 1.5rem;
+  --woof-sombra: 0 6px 20px rgba(87, 63, 51, 0.07);
+
+  /* --font-montserrat la crea next/font en layout.tsx */
+  --woof-fuente-titulos: var(--font-montserrat), system-ui, sans-serif;
+  --woof-fuente-texto: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100dvh;
+  background: #fff;
+  color: var(--woof-marron-oscuro);
+  font: 1.0625rem/1.6 var(--woof-fuente-texto);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--woof-fuente-titulos);
+  color: var(--woof-marron);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+a {
+  color: var(--woof-marca);
+}
+
+a:hover {
+  color: var(--woof-marca-hover);
+}
+
+:focus-visible {
+  outline: 3px solid var(--woof-marca);
+  outline-offset: 2px;
+}

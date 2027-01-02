@@ -1,9 +1,9 @@
 """Mi horario: un bloque de horario y los servicios que atiende el veterinario."""
 from django import forms
-from django.utils import timezone
 
 from ..models import HorarioVeterinario
 from ..services import HorarioService, ServicioService
+from ..services.horarios import validar_fecha_no_pasada
 from .campos import SelectorHora
 
 
@@ -24,10 +24,7 @@ class HorarioForm(forms.ModelForm):
         }
 
     def clean_fecha(self):
-        fecha = self.cleaned_data['fecha']
-        if fecha < timezone.localdate():
-            raise forms.ValidationError('Ese día ya pasó: elige hoy o una fecha futura.')
-        return fecha
+        return validar_fecha_no_pasada(self.cleaned_data['fecha'])
 
     def clean(self):
         """

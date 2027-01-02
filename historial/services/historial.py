@@ -6,14 +6,15 @@ cada servicio tiene una sola razón para cambiar.
 """
 from datetime import datetime, time, timedelta
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
-from citas.models import EstadoCita
 from compartido.graficos import grafico_de_peso
-from historial.models import Consulta, VacunaAplicada
+from historial.models import Consulta, Prescripcion, VacunaAplicada
 from mascotas.models import Mascota
+from mascotas.services import MascotaService
 
 from .carnet import AL_DIA, PROXIMA, REFORZADA, VENCIDA, CarnetService
 
@@ -160,7 +161,7 @@ class HistorialService:
     @staticmethod
     def puede_registrar_consulta(cita):
         """Solo una cita atendida que todavía no tiene consulta."""
-        return cita.estado == EstadoCita.ATENDIDA and not Consulta.objects.filter(cita=cita).exists()
+        return cita.situacion.fue_atendida and not Consulta.objects.filter(cita=cita).exists()
 
     @staticmethod
     def consulta_de(cita):
@@ -180,11 +181,78 @@ class HistorialService:
         return timezone.localtime(cita.inicio).date()
 
     @staticmethod
+    def actualizar_peso(consulta):
+        """El peso de la consulta pasa a ser el de la mascota. Solo cambia el peso, sin pasar por su ficha."""
+        if consulta.peso_kg:
+            Mascota.objects.filter(pk=consulta.mascota_id).update(peso_kg=consulta.peso_kg)
+
+    @staticmethod
+    @transaction.atomic
+    def registrar(cita, datos, receta=None, vacunas=None):
+        """
+        Registra la consulta de una cita atendida (o corrige la que ya tiene) con su receta y sus vacunas: se
+        guarda todo o nada. datos, receta y vacunas son diccionarios con los campos de cada modelo.
+
+        En receta y vacunas, una línea con id corrige la guardada, una sin id se agrega y las que no vienen se
+        quitan; con None no se tocan. Los errores dicen la línea: «receta.1.dosis».
+        """
+        consulta = HistorialService.consulta_de(cita)
+        for campo, valor in datos.items():
+            setattr(consulta, campo, valor)
+        consulta.full_clean()
+        consulta.save()
+        if receta is not None:
+            HistorialService._guardar_lineas('receta', consulta.prescripciones, receta, lambda: Prescripcion(consulta=consulta))
+        if vacunas is not None:
+            HistorialService._guardar_lineas('vacunas', consulta.vacunas_aplicadas, vacunas, lambda: VacunaAplicada(
+                consulta=consulta, mascota=cita.mascota, veterinario=cita.veterinario,
+                fecha_aplicacion=HistorialService.fecha_de_la_cita(cita),
+            ))
+        HistorialService.actualizar_peso(consulta)
+        return consulta
+
+    @staticmethod
+    def _guardar_lineas(nombre, guardadas, lineas, nueva):
+        """Deja en la consulta exactamente esas líneas. Junta los errores de todas antes de lanzarlos."""
+        actuales = {linea.pk: linea for linea in guardadas.all()}
+        errores, listas = {}, []
+        for numero, datos in enumerate(lineas):
+            datos = dict(datos)
+            pk = datos.pop('id', None)
+            linea = nueva() if pk is None else actuales.get(pk)
+            if linea is None:
+                errores[f'{nombre}.{numero}.id'] = ['Esa línea no es de esta consulta.']
+                continue
+            for campo, valor in datos.items():
+                setattr(linea, campo, valor)
+            try:
+                linea.full_clean()
+            except ValidationError as error:
+                errores.update({f'{nombre}.{numero}.{campo}': textos for campo, textos in error.message_dict.items()})
+            listas.append(linea)
+        if errores:
+            raise ValidationError(errores)
+        guardadas.exclude(pk__in=[linea.pk for linea in listas if linea.pk]).delete()
+        for linea in listas:
+            linea.save()
+
+    @staticmethod
+    def visibles_para(usuario):
+        """Las consultas de las mascotas que puede abrir: el dueño, las suyas; la clínica, todas."""
+        return HistorialService.con_detalle(
+            Consulta.objects.filter(mascota__in=MascotaService.visibles_para(usuario).values('pk')))
+
+    @staticmethod
+    def con_detalle(consultas):
+        """Con su receta, sus vacunas y su servicio, sin una consulta a la base por cada una."""
+        return consultas.select_related('mascota', 'veterinario', 'cita__servicio').defer('mascota__foto').prefetch_related(
+            'prescripciones', Prefetch('vacunas_aplicadas', queryset=VacunaAplicada.objects.select_related('vacuna')))
+
+    @staticmethod
     def guardar_consulta(consulta_form, recetas, vacunas):
         """
         Guarda la consulta, su receta y sus vacunas como una sola operación: si algo falla, no queda nada a medias.
-        Los formularios ya vienen validados por la vista. Si se escribió el peso, pasa a ser el peso de la mascota
-        con un update(), que solo cambia el peso sin pasar por el formulario de la mascota.
+        Los formularios ya vienen validados por la vista. Con datos simples, como en el API, se usa registrar().
         """
         with transaction.atomic():
             consulta = consulta_form.save()
@@ -192,6 +260,5 @@ class HistorialService:
             recetas.save()
             vacunas.instance = consulta
             vacunas.save()
-            if consulta.peso_kg:
-                Mascota.objects.filter(pk=consulta.mascota_id).update(peso_kg=consulta.peso_kg)
+            HistorialService.actualizar_peso(consulta)
         return consulta

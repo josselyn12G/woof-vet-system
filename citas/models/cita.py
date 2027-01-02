@@ -1,24 +1,12 @@
-"""La cita: la reserva de un servicio para una mascota con un veterinario, y sus estados."""
+"""La cita: la reserva de un servicio para una mascota con un veterinario."""
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
 from cuentas.models import Roles
 
+from .estados import ESTADOS, EstadoCita
 from .servicio import Servicio
-
-
-class EstadoCita(models.TextChoices):
-    """
-    Estados por los que pasa una cita.
-
-    Nace confirmada y termina atendida, no asistió o cancelada.
-    Solo una cita cancelada libera su horario para otro cliente.
-    """
-    CONFIRMADA = 'confirmada', 'Confirmada'
-    ATENDIDA = 'atendida', 'Atendida'
-    NO_ASISTIO = 'no_asistio', 'No asistió'
-    CANCELADA = 'cancelada', 'Cancelada'
 
 
 class Cita(models.Model):
@@ -31,6 +19,7 @@ class Cita(models.Model):
     - veterinario y servicio usan PROTECT: uno con citas no se borra, así no se pierde la agenda.
     - fin es el inicio más la duración del servicio; lo calcula AgendaService, no el usuario.
     - precio es una copia del precio al agendar: si el servicio cambia de precio, la cita conserva el acordado.
+    - sintomas es lo que el dueño le contó al asistente antes de agendar; el veterinario lo ve en el resumen.
     - Como red de seguridad en la base, dos citas activas del mismo veterinario no empiezan a la misma hora.
       Las canceladas no cuentan, así su turno vuelve a quedar libre.
     """
@@ -46,6 +35,7 @@ class Cita(models.Model):
     fin = models.DateTimeField()
     precio = models.DecimalField(max_digits=8, decimal_places=2)
     motivo = models.CharField(max_length=200, blank=True)
+    sintomas = models.TextField('síntomas', max_length=1000, blank=True)
     estado = models.CharField(max_length=12, choices=EstadoCita.choices, default=EstadoCita.CONFIRMADA)
     creado = models.DateTimeField(auto_now_add=True)
 
@@ -64,6 +54,11 @@ class Cita(models.Model):
                 name='cita_unica_por_veterinario_y_hora',
             ),
         ]
+
+    @property
+    def situacion(self):
+        """Qué se puede hacer con la cita según su estado (patrón State, en estados.py)."""
+        return ESTADOS[self.estado](self)
 
     def __str__(self):
         inicio = timezone.localtime(self.inicio)

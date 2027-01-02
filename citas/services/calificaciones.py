@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Q
 
-from citas.models import ESTRELLAS_MAX, ESTRELLAS_MIN, Calificacion, EstadoCita
+from citas.models import ESTRELLAS_MAX, ESTRELLAS_MIN, Calificacion
 
 TEXTO_ESTRELLAS = {1: 'Mala', 2: 'Regular', 3: 'Buena', 4: 'Muy buena', 5: 'Excelente'}
 
@@ -21,7 +21,7 @@ class CalificacionService:
     @staticmethod
     def puede_calificar(cita):
         """Solo una cita atendida que todavía no tiene calificación."""
-        return cita.estado == EstadoCita.ATENDIDA and not Calificacion.objects.filter(cita=cita).exists()
+        return cita.situacion.fue_atendida and not Calificacion.objects.filter(cita=cita).exists()
 
     @staticmethod
     def calificar(cita, cliente, estrellas, comentario=''):
@@ -32,8 +32,7 @@ class CalificacionService:
         """
         if cita.mascota.dueno_id != cliente.pk:
             raise ValidationError('Solo puedes calificar las citas de tus mascotas.')
-        if cita.estado != EstadoCita.ATENDIDA:
-            raise ValidationError('Solo se puede calificar una cita atendida.')
+        cita.situacion.exigir_que_se_pueda_calificar()
         if not (isinstance(estrellas, int) and ESTRELLAS_MIN <= estrellas <= ESTRELLAS_MAX):
             raise ValidationError('Elige de 1 a 5 estrellas.')
 

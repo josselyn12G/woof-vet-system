@@ -11,22 +11,22 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.core import mail
-from django.contrib.auth.models import AnonymousUser
-from django.contrib.sessions.middleware import SessionMiddleware
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from citas.models import Calificacion, Cita, EstadoCita, Servicio
+from compartido.correo import CorreoNoEnviado
 from compartido.pruebas import con_cache
 from mascotas.tests import cedula_de_prueba, crear_mascota
 
 from .models import Ciudad, Pais, PerfilVeterinario, Provincia, Roles, Usuario
 from .validators import CEDULA_NO_VALIDA, validar_cedula
 from .services import PoliticaDeCuentas, UbicacionService, completar_login, iniciar_login_pendiente
-from .services.correo import bytes_del_logo, crear_correo, saludo
+from .services.correo import bytes_del_logo, crear_correo, enviar_correo, saludo
+from .services.identidad import Identidad, IdentidadFalsa, IdentidadRechazada, proveedor_de_identidad
 from .services.doble_factor import MAX_INTENTOS_CODIGO
 
 
@@ -758,23 +758,19 @@ class DestinoDespuesDelLoginTests(TestCase):
 class ServiciosDeCuentasTests(TestCase):
     """Las reglas que salieron de las vistas, probadas directamente en los services."""
 
-    def peticion_con_sesion(self):
-        peticion = RequestFactory().get('/')
-        SessionMiddleware(lambda request: None).process_request(peticion)
-        peticion.user = AnonymousUser()
-        return peticion
-
     def test_iniciar_y_completar_el_login_en_dos_pasos(self):
-        """Iniciar envía el código al correo; completar devuelve a dónde ir y login() deja la sesión iniciada."""
+        """
+        Iniciar envía el código al correo; completar dice quién entra y a dónde va. La sesión es un diccionario
+        cualquiera: el service no necesita una petición.
+        """
         usuario = crear_usuario()
-        peticion = self.peticion_con_sesion()
-        iniciar_login_pendiente(peticion, usuario, '/mascotas/')
-        self.assertEqual(peticion.session['pre_2fa_user'], usuario.pk)
+        sesion = {}
+        iniciar_login_pendiente(sesion, usuario, '/mascotas/')
+        self.assertEqual(sesion['pre_2fa_user'], usuario.pk)
         self.assertEqual(len(mail.outbox), 1)
 
-        self.assertEqual(completar_login(peticion), '/mascotas/')
-        self.assertEqual(peticion.user, usuario)
-        self.assertNotIn('pre_2fa_user', peticion.session)
+        self.assertEqual(completar_login(sesion), (usuario, '/mascotas/'))
+        self.assertNotIn('pre_2fa_user', sesion)
 
     def test_exigir_gestion(self):
         """El administrador gestiona clientes."""
@@ -794,11 +790,11 @@ class FabricaDeCorreosTests(TestCase):
         usuario = crear_usuario(first_name='Ana')
         correo = crear_correo(usuario, 'Tu código de acceso a Woof', 'cuentas/correos/codigo',
                               {'codigo': '123456', 'minutos': 5})
-        self.assertEqual(correo.to, ['ana@woof.ec'])
-        self.assertIn('Ana', correo.body)
-        self.assertIn('123456', correo.body)
-        self.assertEqual(correo.alternatives[0][1], 'text/html')
-        self.assertIn('cid:logo-woof', correo.alternatives[0][0])
+        self.assertEqual(correo.para, 'ana@woof.ec')
+        self.assertIn('Ana', correo.texto)
+        self.assertIn('123456', correo.texto)
+        self.assertIn('cid:logo-woof', correo.html)
+        self.assertEqual(correo.logo, bytes_del_logo())
         self.assertEqual(len(mail.outbox), 0)
 
     def test_sin_nombre_saluda_con_el_usuario(self):
@@ -810,6 +806,38 @@ class FabricaDeCorreosTests(TestCase):
         for _ in range(3):
             crear_correo(usuario, 'Prueba', 'cuentas/correos/codigo', {'codigo': '1', 'minutos': 5})
         self.assertEqual(bytes_del_logo.cache_info().misses, 1)
+
+
+class CorreoGmailTests(TestCase):
+    """El adaptador de Gmail: arma el correo de Django con sus dos versiones y el logo adentro."""
+
+    def test_envia_en_texto_y_en_html_con_el_logo(self):
+        enviar_correo(crear_usuario(), 'Tu código', 'cuentas/correos/codigo', {'codigo': '123456', 'minutos': 5})
+        correo = mail.outbox[0]
+        self.assertEqual((correo.to, correo.subject), (['ana@woof.ec'], 'Tu código'))
+        self.assertEqual(correo.alternatives[0][1], 'text/html')
+        self.assertEqual(correo.attachments[0]['Content-ID'], '<logo-woof>')
+
+    def test_traduce_las_fallas_de_la_red_a_correo_no_enviado(self):
+        with patch(SMTP_SEND, side_effect=OSError('SMTP caído')), self.assertRaises(CorreoNoEnviado):
+            enviar_correo(crear_usuario(), 'Tu código', 'cuentas/correos/codigo', {'codigo': '1', 'minutos': 5})
+
+
+class ProveedorDeIdentidadTests(SimpleTestCase):
+    """La interfaz que cumplen Google y Microsoft, probada con el proveedor falso."""
+
+    @override_settings(PROVEEDORES_DE_IDENTIDAD={'falso': 'cuentas.services.identidad.IdentidadFalsa'})
+    def test_un_proveedor_se_registra_en_settings(self):
+        proveedor = proveedor_de_identidad('falso')
+        self.assertIn('state=abc', proveedor.url_de_autorizacion('abc', 'https://woof.ec/volver'))
+        ana = Identidad('falso', '42', 'ana@woof.ec', correo_verificado=True)
+        with patch.dict(IdentidadFalsa.identidades, {'codigo-bueno': ana}):
+            self.assertEqual(proveedor.identificar('codigo-bueno', 'https://woof.ec/volver'), ana)
+            with self.assertRaises(IdentidadRechazada):
+                proveedor.identificar('codigo-malo', 'https://woof.ec/volver')
+
+    def test_un_proveedor_que_no_esta_registrado_no_existe(self):
+        self.assertIsNone(proveedor_de_identidad('otro'))
 
 
 class PerfilVeterinarioTests(TestCase):
@@ -1035,7 +1063,7 @@ class RecuperarContrasenaTests(TestCase):
         salido, sin error 500 ni pistas de qué correos tienen cuenta.
         """
         with patch('django.core.mail.EmailMultiAlternatives.send', side_effect=OSError('SMTP caído')), \
-                self.assertLogs('cuentas.forms.acceso', level='ERROR'):
+                self.assertLogs('cuentas.services.contrasena', level='ERROR'):
             respuesta = self.pedir_enlace()
         self.assertRedirects(respuesta, reverse('cuentas:recuperar_enviado'))
 

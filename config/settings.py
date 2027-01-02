@@ -42,10 +42,22 @@ Autenticación
     a la portada de su rol.
 
 Correo
+    SERVIDOR_DE_CORREO es la clase que envía los correos (compartido/correo.py); el Core no sabe cuál es.
     Gmail por SMTP con las credenciales del .env, y se deja de esperar al servidor a los 10 segundos para que la
     página no se quede colgada. Render (plan gratis) bloquea el SMTP, así que allá se apagan el doble factor
     (DJANGO_DOBLE_FACTOR=False) y los avisos por correo (DJANGO_CORREO_AVISOS=False); los avisos se siguen
     guardando y se ven en la campana del panel.
+
+API
+    La app api expone el Core en JSON (/api/v1/) con Django REST Framework y lo documenta con Swagger en
+    /api/docs/. Usa la misma cookie de sesión del sitio: el navegador nunca guarda un token. WEB_URL es la
+    dirección de la web en Next.js (https://woof.vercel.app); con ella Django acepta sus formularios (CSRF).
+
+Inteligencia artificial
+    ASISTENTE_DE_IA es la clase que habla con la IA (ia/asistente.py). Con GEMINI_API_KEY se usa Google Gemini, con el
+    modelo de GEMINI_MODELO. Sin la clave (y siempre en las pruebas) Woof funciona igual, con sus planes B: el resumen
+    se arma con la ficha y el chat ofrece el calendario. Cada persona puede pedirle 15 cosas por minuto, para que una
+    sola no agote la cuota gratis.
 
 Caché
     Los catálogos que casi no cambian se guardan en la memoria de cada proceso (compartido/cache.py). En las
@@ -85,6 +97,9 @@ RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
 if RENDER_EXTERNAL_HOSTNAME:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 CSRF_TRUSTED_ORIGINS = [f'https://{h}' for h in ALLOWED_HOSTS]
+WEB_URL = os.environ.get('WEB_URL', '').rstrip('/')
+if WEB_URL:
+    CSRF_TRUSTED_ORIGINS.append(WEB_URL)
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 if not DEBUG:
@@ -105,12 +120,16 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'rest_framework',
+    'drf_spectacular',
     'cuentas',
     'mascotas',
     'citas',
     'historial',
     'notificaciones',
     'panel',
+    'ia',
+    'api',
 ]
 
 MIDDLEWARE = [
@@ -204,6 +223,9 @@ LOGOUT_REDIRECT_URL = 'cuentas:inicio'
 DOBLE_FACTOR = os.environ.get('DJANGO_DOBLE_FACTOR', 'True') == 'True'
 CORREO_AVISOS = os.environ.get('DJANGO_CORREO_AVISOS', 'True') == 'True'
 
+SERVIDOR_DE_CORREO = 'compartido.correo.CorreoGmail'
+PROVEEDORES_DE_IDENTIDAD = {}
+
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_PORT = 587
@@ -223,6 +245,41 @@ if 'test' in sys.argv:
 
 AVISOS_EN_SEGUNDO_PLANO = 'test' not in sys.argv
 
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
+GEMINI_MODELO = os.environ.get('GEMINI_MODELO') or 'gemini-3.5-flash-lite'
+ASISTENTE_DE_IA = (
+    'ia.gemini.AsistenteGemini' if GEMINI_API_KEY and 'test' not in sys.argv else 'ia.asistente.AsistenteDeRespaldo'
+)
+
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': ['api.autenticacion.SesionDeWoof'],
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+    'DEFAULT_PARSER_CLASSES': ['rest_framework.parsers.JSONParser'],
+    'DEFAULT_PAGINATION_CLASS': 'api.paginacion.Paginacion',
+    'DEFAULT_SCHEMA_CLASS': 'api.esquema.EsquemaDeWoof',
+    'EXCEPTION_HANDLER': 'api.errores.responder_error',
+    'DEFAULT_THROTTLE_RATES': {'ia': '15/min'},
+    'TEST_REQUEST_DEFAULT_FORMAT': 'json',
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'API de Woof',
+    'DESCRIPTION': 'El API de la clínica veterinaria Woof: cuentas, mascotas, citas, historia clínica y asistente de IA.',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'SCHEMA_PATH_PREFIX': r'/api/v1',
+    'COMPONENT_SPLIT_REQUEST': True,
+    'ENUM_NAME_OVERRIDES': {
+        'RolEnum': 'cuentas.models.Roles',
+        'RolDelEquipoEnum': 'cuentas.services.usuarios.ROLES_CONTRATABLES',
+        'EstadoCitaEnum': 'citas.models.EstadoCita',
+        'ResultadoCitaEnum': 'citas.models.estados.RESULTADOS',
+    },
+    'SWAGGER_UI_SETTINGS': {'persistAuthorization': True, 'displayRequestDuration': True},
+}
+
 
 LOGGING = {
     'version': 1,
@@ -235,7 +292,7 @@ LOGGING = {
     },
     'loggers': {
         **{app: {'handlers': ['consola'], 'level': 'INFO', 'propagate': False}
-           for app in ('compartido', 'cuentas', 'mascotas', 'citas', 'historial', 'notificaciones', 'panel')},
+           for app in ('compartido', 'cuentas', 'mascotas', 'citas', 'historial', 'notificaciones', 'panel', 'ia', 'api')},
         'django.request': {'handlers': ['consola'], 'level': 'ERROR', 'propagate': False},
     },
 }

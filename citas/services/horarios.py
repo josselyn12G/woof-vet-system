@@ -42,6 +42,19 @@ def leer_fecha(texto):
         return None
 
 
+def leer_mes(texto):
+    """"2026-11" -> (2026, 11); None si viene vacío o inventado."""
+    fecha = leer_fecha(f'{texto}-01')
+    return (fecha.year, fecha.month) if fecha else None
+
+
+def validar_fecha_no_pasada(fecha):
+    """No se agenda ni se publica horario en un día que ya pasó."""
+    if fecha < timezone.localdate():
+        raise ValidationError('Ese día ya pasó: elige hoy o una fecha futura.')
+    return fecha
+
+
 def rango_de_horas(tramos):
     """Primera y última hora de la grilla: de 07 a 19, estirada para que entre cada tramo (inicio, fin)."""
     inicio = min([HORA_INICIO_GRILLA] + [desde.hour for desde, _ in tramos])
@@ -99,6 +112,23 @@ class HorarioService:
                 f'Reprográma{pronombre} o cancéla{pronombre} primero.')
 
     @staticmethod
+    def guardar_bloque(bloque):
+        """
+        Publica un bloque nuevo o corrige uno: la fecha no puede haber pasado, no se cruza con otro (lo revisa el
+        modelo) y, si ya existía, sus citas confirmadas tienen que seguir cabiendo.
+        """
+        bloque.full_clean()
+        try:
+            validar_fecha_no_pasada(bloque.fecha)
+        except ValidationError as error:
+            raise ValidationError({'fecha': error.messages})
+        if bloque.pk:
+            guardado = HorarioVeterinario.objects.get(pk=bloque.pk)
+            HorarioService.validar_cambio(guardado, bloque.fecha, bloque.hora_inicio, bloque.hora_fin)
+        bloque.save()
+        return bloque
+
+    @staticmethod
     def quitar_bloque(bloque):
         """Borra el bloque y devuelve su fecha (para volver a esa semana). Si tiene citas confirmadas no se
         borra: quedarían fuera del horario."""
@@ -131,7 +161,7 @@ class HorarioService:
         citas = con_foto_de_la_mascota(
             Cita.objects.filter(veterinario=veterinario, inicio__date__range=(lunes, domingo))
             .exclude(estado=EstadoCita.CANCELADA)
-            .select_related('mascota', 'mascota__dueno', 'servicio')
+            .select_related('mascota', 'mascota__dueno', 'servicio', 'veterinario', 'consulta', 'calificacion')
             .order_by('inicio')
         )
         for cita in citas:

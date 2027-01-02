@@ -75,10 +75,10 @@
         <a class="btn btn-primary rounded-pill px-4" href="{% url 'mascotas:editar' mascota.pk %}">
           <i class="bi bi-pencil me-1" aria-hidden="true"></i>Editar
         </a>
-        <a class="btn btn-light rounded-pill px-4" href="{% url 'mascotas:carnet' mascota.pk %}" data-abrir-carnet>
+        <a class="btn btn-light rounded-pill px-4" href="{% url 'historial:carnet' mascota.pk %}" data-abrir-carnet>
           <i class="bi bi-journal-medical me-1" aria-hidden="true"></i>Carnet de vacunación
         </a>
-        <a class="btn btn-light rounded-pill px-4" href="{% url 'mascotas:historial' mascota.pk %}">
+        <a class="btn btn-light rounded-pill px-4" href="{% url 'historial:historia' mascota.pk %}">
           <i class="bi bi-clipboard2-pulse me-1" aria-hidden="true"></i>Historia clínica
         </a>
         <a class="btn btn-outline-danger rounded-pill px-4" href="{% url 'mascotas:eliminar' mascota.pk %}">
@@ -94,5 +94,5 @@
 {% endblock %}
 
 {% block panel_scripts %}
-  {% include 'mascotas/_carnet_scripts.html' %}
+  {% include 'historial/_carnet_scripts.html' %}
 {% endblock %}

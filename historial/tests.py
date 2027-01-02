@@ -380,7 +380,7 @@ class HistoriaClinicaVistaTests(HistorialBaseTests):
                                     frecuencia_horas=12, duracion_dias=7)
         VacunaAplicada.objects.create(mascota=self.milo, vacuna=self.rabia_perro(), consulta=consulta,
                                       veterinario=self.veterinario, fecha_aplicacion=timezone.localdate())
-        self.url = reverse('mascotas:historial', args=[self.milo.pk])
+        self.url = reverse('historial:historia', args=[self.milo.pk])
 
     def test_el_cliente_ve_la_historia_de_su_mascota(self):
         """La flecha de volver lleva a la ficha de su mascota."""
@@ -424,7 +424,7 @@ class HistoriaClinicaVistaTests(HistorialBaseTests):
         """No mezcla la consulta de Milo."""
         luna = crear_mascota(self.cliente, nombre='Luna')
         self.client.force_login(self.cliente)
-        respuesta = self.client.get(reverse('mascotas:historial', args=[luna.pk]))
+        respuesta = self.client.get(reverse('historial:historia', args=[luna.pk]))
         self.assertContains(respuesta, 'Aún no hay consultas registradas')
         self.assertNotContains(respuesta, 'Traqueobronquitis leve.')
 
@@ -603,7 +603,7 @@ class HistoriaDelClienteTests(ClienteConRecetasBase):
         self.assertEqual(respuesta.context['mascota'], self.milo)
         self.assertContains(respuesta, 'Traqueobronquitis leve.')
         self.assertContains(respuesta, 'Rabia')
-        self.assertContains(respuesta, reverse('mascotas:historial_pdf', args=[self.milo.pk]))
+        self.assertContains(respuesta, reverse('historial:historia_pdf', args=[self.milo.pk]))
 
     def test_una_mascota_ajena_no_se_muestra(self):
         ajena = crear_mascota(crear_usuario('luis'), nombre='Toby')
@@ -692,7 +692,7 @@ class HistoriaDelClienteTests(ClienteConRecetasBase):
         self.assertEqual((tablero['al_dia'], tablero['total_recetas'], tablero['recetas_en_curso']), (1, 2, 1))
 
     def test_el_dueno_descarga_la_historia_en_pdf(self):
-        respuesta = self.client.get(reverse('mascotas:historial_pdf', args=[self.milo.pk]))
+        respuesta = self.client.get(reverse('historial:historia_pdf', args=[self.milo.pk]))
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta['Content-Type'], 'application/pdf')
         self.assertIn('attachment; filename="historia-clinica-milo-', respuesta['Content-Disposition'])
@@ -700,15 +700,15 @@ class HistoriaDelClienteTests(ClienteConRecetasBase):
 
     def test_el_veterinario_tambien_la_descarga(self):
         self.client.force_login(self.veterinario)
-        self.assertEqual(self.client.get(reverse('mascotas:historial_pdf', args=[self.milo.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse('historial:historia_pdf', args=[self.milo.pk])).status_code, 200)
 
     def test_el_pdf_de_una_mascota_ajena_responde_404(self):
         self.client.force_login(crear_usuario('luis'))
-        self.assertEqual(self.client.get(reverse('mascotas:historial_pdf', args=[self.milo.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('historial:historia_pdf', args=[self.milo.pk])).status_code, 404)
 
     def test_un_diagnostico_con_simbolos_no_rompe_el_pdf(self):
         Consulta.objects.filter(pk=self.consulta_milo.pk).update(diagnostico='Fiebre < 39 °C & tos <b>leve</b>')
-        self.assertTrue(self.client.get(reverse('mascotas:historial_pdf', args=[self.milo.pk])).content.startswith(b'%PDF'))
+        self.assertTrue(self.client.get(reverse('historial:historia_pdf', args=[self.milo.pk])).content.startswith(b'%PDF'))
 
 
 
@@ -815,7 +815,7 @@ class HistoriaTableroTests(ClienteConRecetasBase):
 
     def test_el_veterinario_ve_la_misma_historia_sin_el_carnet_del_dueno(self):
         self.client.force_login(self.veterinario)
-        respuesta = self.client.get(reverse('mascotas:historial', args=[self.milo.pk]))
+        respuesta = self.client.get(reverse('historial:historia', args=[self.milo.pk]))
         self.assertTemplateUsed(respuesta, 'historial/_hc_vista.html')
         self.assertContains(respuesta, 'Historial médico')
         self.assertContains(respuesta, 'Amoxicilina 250 mg')
@@ -948,3 +948,106 @@ class ConsultasDelServiceTests(HistorialBaseTests):
         rabia.save(update_fields=['activa'])
         self.assertNotIn(rabia, CarnetService.vacunas_para_elegir(self.milo))
         self.assertIn(rabia, CarnetService.vacunas_para_elegir(self.milo, actual_pk=rabia.pk))
+
+
+class CarnetVacunacionTests(TestCase):
+    """El carnet muestra las vacunas que registró el veterinario, con su estado."""
+
+    def setUp(self):
+        self.ana = crear_usuario('ana')
+        self.firulais = crear_mascota(self.ana, nombre='Firulais')
+        self.sofia = crear_usuario('sofia', rol=Roles.VETERINARIO, first_name='Sofía', last_name='Paredes')
+        self.hoy = timezone.localdate()
+        self.rabia = Vacuna.objects.create(nombre='Antirrábica de prueba', refuerzo_cada_dias=365)
+        self.url = reverse('historial:carnet', args=[self.firulais.pk])
+        self.client.force_login(self.ana)
+
+    def aplicar(self, vacuna=None, hace_dias=10, proxima_en_dias=355, lote='L-2026-11'):
+        fecha = self.hoy - timedelta(days=hace_dias)
+        proxima = self.hoy + timedelta(days=proxima_en_dias) if proxima_en_dias is not None else None
+        return VacunaAplicada.objects.create(
+            mascota=self.firulais, vacuna=vacuna or self.rabia, veterinario=self.sofia,
+            fecha_aplicacion=fecha, proxima_dosis=proxima, lote=lote,
+        )
+
+    def estados(self, respuesta):
+        return [(linea.vacuna.nombre, linea.estado) for linea in respuesta.context['vacunas']]
+
+    def test_el_carnet_muestra_las_vacunas_aplicadas(self):
+        aplicada = self.aplicar()
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, 'Antirrábica de prueba')
+        self.assertContains(respuesta, aplicada.fecha_aplicacion.strftime('%d/%m/%Y'))
+        self.assertContains(respuesta, aplicada.proxima_dosis.strftime('%d/%m/%Y'))
+        self.assertContains(respuesta, 'L-2026-11')
+        self.assertContains(respuesta, 'Sofía Paredes')
+        self.assertContains(respuesta, 'data-vacunas="1"')
+        self.assertNotContains(respuesta, 'Aún no hay vacunas registradas')
+        self.assertEqual(self.estados(respuesta), [('Antirrábica de prueba', 'al_dia')])
+
+    def test_los_datos_para_el_librito_van_como_json(self):
+        self.aplicar()
+        respuesta = self.client.get(self.url)
+        self.assertContains(respuesta, f'id="carnet-datos-{self.firulais.pk}"')
+        self.assertEqual(respuesta.context['vacunas_datos'][0]['vacuna'], 'Antirrábica de prueba')
+
+    def test_una_vacuna_con_la_proxima_dosis_pasada_aparece_vencida(self):
+        self.aplicar(hace_dias=400, proxima_en_dias=-35)
+        respuesta = self.client.get(self.url)
+        self.assertEqual(self.estados(respuesta), [('Antirrábica de prueba', 'vencida')])
+        self.assertContains(respuesta, 'Vencida')
+
+    def test_menos_de_30_dias_para_la_proxima_dosis_es_proxima(self):
+        self.aplicar(hace_dias=340, proxima_en_dias=25)
+        self.assertEqual(self.estados(self.client.get(self.url)), [('Antirrábica de prueba', 'proxima')])
+
+    def test_sin_refuerzo_queda_al_dia(self):
+        """Una vacuna sin refuerzo no tiene próxima dosis."""
+        from historial.models import Vacuna
+        unica = Vacuna.objects.create(nombre='Dosis única de prueba')
+        self.aplicar(vacuna=unica, proxima_en_dias=None)
+        respuesta = self.client.get(self.url)
+        self.assertEqual(self.estados(respuesta), [('Dosis única de prueba', 'al_dia')])
+        self.assertContains(respuesta, 'Sin refuerzo')
+
+    def test_una_dosis_vieja_ya_renovada_no_aparece_vencida(self):
+        """La dosis del año pasado ya se renovó con el refuerzo de este año."""
+        self.aplicar(hace_dias=400, proxima_en_dias=-35)
+        self.aplicar(hace_dias=30, proxima_en_dias=335)
+        estados = [estado for _, estado in self.estados(self.client.get(self.url))]
+        self.assertEqual(estados, ['al_dia', 'reforzada'])
+
+    def test_una_vacuna_desactivada_se_sigue_viendo_en_el_carnet(self):
+        self.aplicar()
+        self.rabia.activa = False
+        self.rabia.save()
+        self.assertContains(self.client.get(self.url), 'Antirrábica de prueba')
+
+    def test_no_muestra_las_vacunas_de_otra_mascota(self):
+        rocky = crear_mascota(self.ana, nombre='Rocky')
+        from historial.models import VacunaAplicada
+        VacunaAplicada.objects.create(mascota=rocky, vacuna=self.rabia, veterinario=self.sofia,
+                                      fecha_aplicacion=self.hoy, lote='DE-ROCKY')
+        respuesta = self.client.get(self.url)
+        self.assertNotContains(respuesta, 'DE-ROCKY')
+        self.assertContains(respuesta, 'Aún no hay vacunas registradas')
+
+    def test_las_direcciones_de_antes_llevan_a_las_nuevas(self):
+        """La historia y el carnet vivían en /mascotas/<id>/."""
+        for antes, ahora in (('carnet', 'historial:carnet'), ('historial', 'historial:historia'),
+                             ('historial/pdf', 'historial:historia_pdf')):
+            with self.subTest(antes=antes):
+                respuesta = self.client.get(f'/mascotas/{self.firulais.pk}/{antes}/')
+                self.assertRedirects(respuesta, reverse(ahora, args=[self.firulais.pk]), status_code=301,
+                                     fetch_redirect_response=False)
+
+
+class EliminarMascotaAtendidaTests(HistorialBaseTests):
+    """Antes respondía un error 500: la consulta protege a su cita y la cita no se puede borrar."""
+
+    def test_una_mascota_con_historia_no_se_elimina(self):
+        self.consulta().save()
+        self.client.force_login(self.cliente)
+        respuesta = self.client.post(reverse('mascotas:eliminar', args=[self.milo.pk]), follow=True)
+        self.assertContains(respuesta, 'ya tiene historia clínica')
+        self.milo.refresh_from_db()

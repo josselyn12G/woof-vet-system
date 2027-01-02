@@ -10,7 +10,9 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from citas.eventos import anunciar_al_confirmar, cita_agendada, cita_cancelada, cita_reprogramada
 from citas.models import Cita, EstadoCita, HorarioVeterinario
+from compartido.errores import Conflicto
 from cuentas.services import VERIFICADO, PerfilVeterinarioService
 
 from .catalogo import ServicioService
@@ -22,6 +24,11 @@ ANTICIPACION_MINIMA = timedelta(hours=1)
 SIN_ANTICIPACION = 'Agenda con al menos 1 hora de anticipación.'
 
 
+def turno_ocupado():
+    """El error de quien pierde el turno: otra persona lo reservó antes (el API responde 409)."""
+    return Conflicto(TURNO_OCUPADO, 'turno_ocupado')
+
+
 def primer_inicio_permitido():
     """La hora más temprana a la que puede empezar un turno nuevo: ahora más la anticipación mínima.
     Solo vale para turnos que se eligen (agendar y reprogramar); cancelar o cerrar una cita usan su hora de inicio."""
@@ -31,7 +38,8 @@ def primer_inicio_permitido():
 class AgendaService:
     """
     Reglas del Core: qué turnos están libres, cómo se agenda, se reprograma, se cancela y se cierra una cita.
-    Calificar una cita es otra responsabilidad y vive en CalificacionService.
+    Calificar una cita es otra responsabilidad y vive en CalificacionService. Qué permite cada estado de la cita lo
+    dicen sus clases (citas/models/estados.py); aquí se guarda, se bloquea y se avisa.
 
     Las vistas solo llaman a estos métodos; así la lógica del negocio vive en un solo lugar
     y se puede probar sin pasar por formularios ni plantillas.
@@ -114,14 +122,34 @@ class AgendaService:
         return turnos
 
     @staticmethod
-    def agendar(mascota, veterinario, servicio, inicio, motivo=''):
+    def proximos_turnos(servicio, desde, dias=3, hasta_dias=30):
+        """
+        Los primeros días con turnos libres a partir de esa fecha: [(fecha, turnos_del_dia), ...]. Se deja de buscar al
+        encontrar esa cantidad de días o al pasar un mes.
+        """
+        fechas = (
+            HorarioVeterinario.objects
+            .filter(veterinario__in=AgendaService.veterinarios_que_atienden(servicio),
+                    fecha__range=(desde, desde + timedelta(days=hasta_dias)))
+            .order_by('fecha').values_list('fecha', flat=True).distinct()
+        )
+        encontrados = []
+        for fecha in fechas:
+            if turnos := AgendaService.turnos_del_dia(servicio, fecha):
+                encontrados.append((fecha, turnos))
+            if len(encontrados) == dias:
+                break
+        return encontrados
+
+    @staticmethod
+    def agendar(mascota, veterinario, servicio, inicio, motivo='', sintomas=''):
         """
         Crea la cita ya confirmada, o lanza ValidationError si el turno no es válido.
 
         Todo pasa en una transacción con la fila del veterinario bloqueada (select_for_update): si dos clientes
         piden el mismo turno a la vez, el segundo espera y luego ve que ya no está libre. Si aun así se cuela un
         choque, la UniqueConstraint de la base lo atrapa y se avisa igual. El precio se copia del servicio: si
-        el servicio cambia de precio, esta cita no cambia.
+        el servicio cambia de precio, esta cita no cambia. Al confirmarse se anuncia cita_agendada.
         """
         if not servicio.activo:
             raise ValidationError(SERVICIO_INACTIVO)
@@ -137,10 +165,10 @@ class AgendaService:
 
             fecha = timezone.localtime(inicio).date()
             if inicio not in AgendaService.espacios_disponibles(veterinario, servicio, fecha):
-                raise ValidationError(TURNO_OCUPADO)
+                raise turno_ocupado()
 
             try:
-                return Cita.objects.create(
+                cita = Cita.objects.create(
                     mascota=mascota,
                     veterinario=veterinario,
                     servicio=servicio,
@@ -148,30 +176,30 @@ class AgendaService:
                     fin=inicio + timedelta(minutes=servicio.duracion_min),
                     precio=servicio.precio,
                     motivo=motivo,
+                    sintomas=sintomas,
                 )
             except IntegrityError:
-                raise ValidationError(TURNO_OCUPADO)
+                raise turno_ocupado()
+            anunciar_al_confirmar(cita_agendada, cita)
+        return cita
 
     @staticmethod
-    def cancelar(cita):
+    def cancelar(cita, cancelada_por, motivo=''):
         """
-        Cancela una cita confirmada que todavía no empieza; su turno vuelve a quedar libre.
+        Cancela una cita confirmada que todavía no empieza; su turno vuelve a quedar libre. Anuncia quién la
+        canceló y, si es la clínica, el motivo.
 
         Una cita atendida, no asistida o ya cancelada no se puede cancelar.
         """
-        if cita.estado != EstadoCita.CONFIRMADA:
-            raise ValidationError('Solo se puede cancelar una cita confirmada.')
-        if cita.inicio <= timezone.now():
-            raise ValidationError('La cita ya empezó; no se puede cancelar.')
-
-        cita.estado = EstadoCita.CANCELADA
+        cita.situacion.cancelar()
         cita.save(update_fields=['estado'])
+        anunciar_al_confirmar(cita_cancelada, cita, cancelada_por=cancelada_por, motivo=motivo)
         return cita
 
     @staticmethod
     def se_puede_reprogramar(cita):
         """Solo una cita confirmada que todavía no empieza (igual que para cancelarla)."""
-        return cita.estado == EstadoCita.CONFIRMADA and cita.inicio > timezone.now()
+        return cita.situacion.se_puede_mover
 
     @staticmethod
     def dias_para_reprogramar(cita, anio, mes):
@@ -207,8 +235,7 @@ class AgendaService:
             get_user_model().objects.select_for_update().get(pk=cita.veterinario_id)
             cita = Cita.objects.select_for_update().select_related('servicio', 'veterinario').get(pk=cita.pk)
 
-            if not AgendaService.se_puede_reprogramar(cita):
-                raise ValidationError('Solo se puede reprogramar una cita confirmada que todavía no empieza.')
+            cita.situacion.exigir_que_se_pueda_mover()
             if nuevo_inicio == cita.inicio:
                 raise ValidationError('Esa ya es la hora de la cita. Elige otra.')
             if not cita.servicio.activo:
@@ -219,14 +246,15 @@ class AgendaService:
             fecha = timezone.localtime(nuevo_inicio).date()
             if nuevo_inicio not in AgendaService.espacios_disponibles(cita.veterinario, cita.servicio, fecha,
                                                                        excluir=cita):
-                raise ValidationError(TURNO_OCUPADO)
+                raise turno_ocupado()
 
-            cita.inicio = nuevo_inicio
-            cita.fin = nuevo_inicio + timedelta(minutes=cita.servicio.duracion_min)
+            inicio_anterior = cita.inicio
+            cita.situacion.reprogramar(nuevo_inicio, nuevo_inicio + timedelta(minutes=cita.servicio.duracion_min))
             try:
                 cita.save(update_fields=['inicio', 'fin'])
             except IntegrityError:
-                raise ValidationError(TURNO_OCUPADO)
+                raise turno_ocupado()
+            anunciar_al_confirmar(cita_reprogramada, cita, inicio_anterior=inicio_anterior)
         return cita
 
     @staticmethod
@@ -236,13 +264,6 @@ class AgendaService:
 
         Solo se cierra una cita confirmada que ya empezó: antes de su hora no se sabe si la mascota llegó.
         """
-        if estado not in (EstadoCita.ATENDIDA, EstadoCita.NO_ASISTIO):
-            raise ValidationError('Ese resultado no es válido.')
-        if cita.estado != EstadoCita.CONFIRMADA:
-            raise ValidationError('Esta cita ya fue cerrada o cancelada.')
-        if cita.inicio > timezone.now():
-            raise ValidationError('La cita todavía no empieza.')
-
-        cita.estado = estado
+        cita.situacion.cerrar(estado)
         cita.save(update_fields=['estado'])
         return cita

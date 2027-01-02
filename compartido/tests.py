@@ -1,4 +1,6 @@
+import ast
 import re
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -39,6 +41,45 @@ class SinCacheEnLasPruebasTests(TestCase):
         memorizar('prueba', calcular)
         memorizar('prueba', calcular)
         self.assertEqual(calcular.call_count, 2)
+
+
+APPS = ('compartido', 'cuentas', 'mascotas', 'citas', 'historial', 'notificaciones', 'panel', 'ia', 'api')
+
+
+def dependencias_entre_apps():
+    """{app: {apps que importa}}, leyendo los imports del código (también los que están dentro de funciones)."""
+    grafo = {app: set() for app in APPS}
+    for app in APPS:
+        for archivo in Path(settings.BASE_DIR, app).rglob('*.py'):
+            if {'migrations', 'tests'} & set(archivo.parts) or archivo.name == 'tests.py':
+                continue
+            for nodo in ast.walk(ast.parse(archivo.read_text(encoding='utf-8'))):
+                if isinstance(nodo, ast.Import):
+                    modulos = [alias.name for alias in nodo.names]
+                elif isinstance(nodo, ast.ImportFrom) and not nodo.level:
+                    modulos = [nodo.module]
+                else:
+                    continue
+                grafo[app].update({modulo.split('.')[0] for modulo in modulos} & set(APPS) - {app})
+    return grafo
+
+
+class SinCiclosEntreAppsTests(SimpleTestCase):
+    """
+    Ninguna app depende, ni directa ni indirectamente, de otra que depende de ella. Antes mascotas importaba
+    historial e historial importaba mascotas: cambiar una arriesgaba a la otra.
+    """
+
+    def test_se_pueden_ordenar_de_la_mas_independiente_a_la_que_usa_a_todas(self):
+        grafo = dependencias_entre_apps()
+        try:
+            orden = list(TopologicalSorter(grafo).static_order())
+        except CycleError as error:
+            self.fail('Dependencia circular entre apps: ' + ' → '.join(error.args[1]))
+        self.assertEqual(orden[0], 'compartido')
+
+    def test_mascotas_no_conoce_a_historial(self):
+        self.assertEqual(dependencias_entre_apps()['mascotas'], {'compartido', 'cuentas'})
 
 
 class PanelEstaArribaDeTodoTests(SimpleTestCase):

@@ -1,6 +1,7 @@
 """La portada, el registro y el login en dos pasos (contraseña y luego el código)."""
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import login
 from django.contrib.auth.views import LoginView
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
@@ -32,7 +33,7 @@ class RegistroView(CreateView):
 
     def form_valid(self, form):
         respuesta = super().form_valid(form)
-        if enviar_verificacion(self.request, self.object):
+        if enviar_verificacion(self.object, self.request.build_absolute_uri('/')):
             messages.success(self.request, f'¡Listo! Creaste tu cuenta. Te enviamos un enlace a {self.object.email} '
                                            'para verificar tu correo; ya puedes iniciar sesión.')
         else:
@@ -52,7 +53,7 @@ class LoginDosPasosView(LoginView):
     template_name = 'cuentas/login.html'
 
     def get(self, request, *args, **kwargs):
-        cancelar_login_pendiente(request)
+        cancelar_login_pendiente(request.session)
         return super().get(request, *args, **kwargs)
 
     def get_success_url(self):
@@ -64,7 +65,7 @@ class LoginDosPasosView(LoginView):
         if not settings.DOBLE_FACTOR:
             return super().form_valid(form)
 
-        if not iniciar_login_pendiente(self.request, self.usuario_que_entra, self.get_success_url()):
+        if not iniciar_login_pendiente(self.request.session, self.usuario_que_entra, self.get_success_url()):
             return self.render_to_response(self.get_context_data(form=form, codigo_no_enviado=CODIGO_NO_ENVIADO))
         return redirect('cuentas:verificar')
 
@@ -81,18 +82,20 @@ class VerificarView(FormView):
     form_class = VerificarCodigoForm
 
     def dispatch(self, request, *args, **kwargs):
-        if not hay_login_pendiente(request):
-            cancelar_login_pendiente(request)
+        if not hay_login_pendiente(request.session):
+            cancelar_login_pendiente(request.session)
             return redirect('cuentas:login')
 
         return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
-        if not verificar_codigo(self.request, form.cleaned_data['codigo']):
-            if not hay_login_pendiente(self.request):
+        if not verificar_codigo(self.request.session, form.cleaned_data['codigo']):
+            if not hay_login_pendiente(self.request.session):
                 messages.error(self.request, INTENTOS_AGOTADOS)
                 return redirect('cuentas:login')
             form.add_error('codigo', 'El código es incorrecto o ya venció.')
             return self.form_invalid(form)
 
-        return redirect(completar_login(self.request))
+        usuario, siguiente = completar_login(self.request.session)
+        login(self.request, usuario)
+        return redirect(siguiente)

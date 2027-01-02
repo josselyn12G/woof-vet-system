@@ -1,0 +1,42 @@
+name: Web CI
+
+# Revisa la web de Next.js (carpeta web/). Solo corre si cambió algo de la web o este archivo.
+on:
+  push:
+    branches: [main, develop]
+    paths: ['web/**', '.github/workflows/web-ci.yml']
+  pull_request:
+    paths: ['web/**', '.github/workflows/web-ci.yml']
+
+concurrency:
+  group: web-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # npm ci instala exactamente lo de package-lock.json (como en Vercel)
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Formato (Prettier)
+        run: npm run format:check
+
+      # next build también revisa los tipos de TypeScript
+      - name: Build y tipos
+        run: npm run build

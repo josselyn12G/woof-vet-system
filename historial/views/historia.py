@@ -9,9 +9,9 @@ from django.urls import reverse
 from django.views.generic import DetailView
 
 from cuentas.models import Roles
-from mascotas.mixins import MascotaVisiblePorRolMixin
+from mascotas.mixins import MascotasDelUsuarioMixin, MascotaVisiblePorRolMixin
 
-from ..services import HistorialService
+from ..services import CarnetService, HistorialService
 from ..services.pdf import generar_pdf, nombre_del_archivo
 
 
@@ -58,3 +58,17 @@ class HistoriaPdfView(MascotaVisiblePorRolMixin, DetailView):
         respuesta['Content-Disposition'] = f'attachment; filename="{nombre_del_archivo(mascota)}"'
         return respuesta
 
+
+class CarnetView(MascotasDelUsuarioMixin, DetailView):
+    """Carnet de vacunación con las vacunas que registró el veterinario: vacuna, fecha, lote,
+    veterinario, próxima dosis y si está al día, próxima o vencida. vacunas_datos alimenta el librito 3D."""
+    template_name = 'historial/carnet.html'
+    context_object_name = 'mascota'
+
+    def get_context_data(self, **kwargs):
+        contexto = super().get_context_data(**kwargs)
+        vacunas = CarnetService.carnet(self.object)
+        contexto['vacunas'] = vacunas
+        contexto['vacunas_datos'] = CarnetService.carnet_en_datos(vacunas)
+        contexto['id_vacunas_datos'] = f'carnet-datos-{self.object.pk}'
+        return contexto

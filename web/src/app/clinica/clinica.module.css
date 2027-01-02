@@ -1,0 +1,60 @@
+/* Computador primero: menú lateral fijo a la izquierda */
+.zona {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--woof-fondo-suave);
+}
+
+.lateral {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 1.5rem 1rem;
+  background: #fff;
+  border-right: 1px solid var(--woof-naranja-100);
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.menu a {
+  justify-content: flex-start;
+}
+
+.contenido {
+  min-width: 0;
+  padding: 2rem;
+}
+
+/* Pantalla angosta: el menú pasa arriba y se desliza de lado */
+@media (max-width: 767px) {
+  .zona {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .lateral {
+    flex-direction: row;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--woof-naranja-100);
+    overflow-x: auto;
+  }
+
+  .menu {
+    flex-direction: row;
+  }
+
+  .menu a {
+    white-space: nowrap;
+  }
+
+  .contenido {
+    padding: 1.5rem 1rem;
+  }
+}

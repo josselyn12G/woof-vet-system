@@ -8,16 +8,21 @@ from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Q
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 
 from cuentas.models import ROLES_DEL_PERSONAL, Roles
 
+from .contrasena import cambiar_contrasena
+from .perfiles import PerfilVeterinarioService
+
 ROLES_QUE_ASIGNA = {
     Roles.SUPERADMIN: tuple(Roles.values),
     Roles.ADMINISTRADOR: (Roles.CLIENTE, Roles.VETERINARIO),
 }
+ROLES_CONTRATABLES = (Roles.VETERINARIO, Roles.ADMINISTRADOR)
 ESTADOS_CUENTA = {'activas': True, 'desactivadas': False}
 
 
@@ -40,6 +45,12 @@ class PoliticaDeCuentas:
         if persona is not None:
             valores.add(persona.rol)
         return [(valor, nombre) for valor, nombre in Roles.choices if valor in valores]
+
+    @staticmethod
+    def exigir_rol_asignable(actor, rol, persona=None):
+        """Lanza ValidationError en 'rol' si el actor no puede dar ese rol."""
+        if rol not in dict(PoliticaDeCuentas.roles_asignables(actor, persona)):
+            raise ValidationError({'rol': 'No puedes dar ese rol.'})
 
     @staticmethod
     def puede_gestionar(actor, persona):
@@ -115,6 +126,56 @@ class UsuarioService:
         if estado in ESTADOS_CUENTA:
             personas = personas.filter(is_active=ESTADOS_CUENTA[estado])
         return personas
+
+    @staticmethod
+    def validar_usuario_libre(username):
+        """«Ana» y «ana» serían la misma persona al leerlos: el usuario no se repite aunque cambien las mayúsculas."""
+        if get_user_model().objects.filter(username__iexact=username).exists():
+            raise ValidationError({'username': 'Ya existe un usuario con ese nombre.'})
+
+    @staticmethod
+    @transaction.atomic
+    def crear(datos, contrasena):
+        """Crea la cuenta con su contraseña, si el usuario está libre y la contraseña cumple las reglas."""
+        UsuarioService.validar_usuario_libre(datos['username'])
+        usuario = get_user_model()(**datos)
+        cambiar_contrasena(usuario, contrasena, campo='password', guardar=False)
+        usuario.save()
+        return usuario
+
+    @staticmethod
+    def registrar(datos, contrasena):
+        """La cuenta de un cliente nuevo, que ya aceptó los términos."""
+        return UsuarioService.crear({**datos, 'rol': Roles.CLIENTE, 'terminos_aceptados_en': timezone.now()}, contrasena)
+
+    @staticmethod
+    def contratar(actor, datos, contrasena):
+        """La cuenta de un veterinario o de un administrador, con su contraseña inicial."""
+        if datos['rol'] not in ROLES_CONTRATABLES:
+            raise ValidationError({'rol': 'El equipo se forma con veterinarios y administradores.'})
+        PoliticaDeCuentas.exigir_rol_asignable(actor, datos['rol'])
+        return UsuarioService.crear(datos, contrasena)
+
+    @staticmethod
+    @transaction.atomic
+    def editar(actor, persona, datos, perfil=None):
+        """
+        Cambia los datos de una cuenta y, si es de un veterinario, su perfil: se guardan los dos o ninguno.
+        Aplica la política: qué cuentas gestiona el actor, qué roles da y que no se bloquee a sí mismo.
+        """
+        PoliticaDeCuentas.exigir_gestion(actor, persona)
+        rol = datos.get('rol', persona.rol)
+        PoliticaDeCuentas.exigir_rol_asignable(actor, rol, persona)
+        PoliticaDeCuentas.validar_cambio(actor, persona, rol, datos.get('is_active', persona.is_active))
+        for campo, valor in datos.items():
+            setattr(persona, campo, valor)
+        persona.save()
+        if perfil and persona.es_veterinario:
+            ficha = PerfilVeterinarioService.de(persona)
+            for campo, valor in perfil.items():
+                setattr(ficha, campo, valor)
+            ficha.save()
+        return persona
 
     @staticmethod
     def marcar_gestionables(actor, personas):

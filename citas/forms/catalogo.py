@@ -37,15 +37,9 @@ class ServicioForm(forms.ModelForm):
         Conserva a los que ya lo atendían pero no salen en las casillas (sin verificar o desactivados):
         guardar el servicio no debe quitárselo a nadie sin que el administrador lo vea.
         """
-        elegidos = self.cleaned_data['veterinarios']
-        if not self.instance.pk:
-            return elegidos
-        ocultos = self.instance.veterinarios.exclude(pk__in=self.fields['veterinarios'].queryset)
-        return list(elegidos) + list(ocultos)
+        return ServicioService.con_los_ocultos(self.instance, self.cleaned_data['veterinarios'],
+                                               self.fields['veterinarios'].queryset)
 
     def clean_nombre(self):
         """«Vacunación» y «vacunación» son el mismo servicio aunque la base los vea distintos."""
-        nombre = ' '.join(self.cleaned_data['nombre'].split())
-        if ServicioService.nombre_repetido(nombre, excluir_pk=self.instance.pk):
-            raise forms.ValidationError('Ya existe un servicio con ese nombre.')
-        return nombre
+        return ServicioService.validar_nombre(self.cleaned_data['nombre'], self.instance.pk)

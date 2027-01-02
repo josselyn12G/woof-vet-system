@@ -1,6 +1,4 @@
 """Core del cliente: agendar una cita (con su calendario en JSON), ver Mis citas, cancelar y reprogramar."""
-from datetime import date
-
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
@@ -13,13 +11,12 @@ from django.views.generic import FormView, TemplateView
 from cuentas.mixins import ClienteRequeridoMixin
 from mascotas.services import MascotaService
 
-from ..eventos import anunciar_al_confirmar, cita_agendada, cita_cancelada, cita_reprogramada
 from ..forms import AgendarCitaForm, ReprogramarCitaForm
 from ..services import (
     TEXTO_ESTRELLAS, VISTAS_CITAS, AgendaService, CalificacionService, CitaService, ServicioService,
 )
 from ..services.formato import datos_de_confirmacion
-from ..services.horarios import leer_fecha
+from ..services.horarios import leer_fecha, leer_mes
 
 
 class AgendarCitaView(ClienteRequeridoMixin, FormView):
@@ -44,9 +41,9 @@ class AgendarCitaView(ClienteRequeridoMixin, FormView):
         Agenda la cita con AgendaService. Si el Core la rechaza (turno ocupado, servicio inactivo...), el
         mensaje sale arriba del formulario.
 
-        La cita agendada se anuncia solo si se guardó; notificaciones avisa al cliente y al veterinario. La
-        confirmación se muestra como pop-up: con fetch (desde el pop-up de Mis citas) van los datos en JSON; sin
-        JavaScript, va como mensaje con extra_tags="agendada", que Mis citas abre en el pop-up de confirmación
+        El service anuncia la cita y notificaciones avisa al cliente y al veterinario. La confirmación se
+        muestra como pop-up: con fetch (desde el pop-up de Mis citas) van los datos en JSON; sin JavaScript, va
+        como mensaje con extra_tags="agendada", que Mis citas abre en el pop-up de confirmación
         (los demás mensajes se muestran como avisos).
         """
         datos = form.cleaned_data
@@ -58,8 +55,6 @@ class AgendarCitaView(ClienteRequeridoMixin, FormView):
         except ValidationError as error:
             form.add_error(None, error)
             return self.form_invalid(form)
-
-        anunciar_al_confirmar(cita_agendada, cita)
 
         confirmacion = datos_de_confirmacion(cita)
         if es_fetch(self.request):
@@ -82,15 +77,9 @@ def es_fetch(request):
     return request.headers.get('X-Requested-With') == 'fetch'
 
 
-
 def mes_pedido(request):
     """(anio, mes) de ?mes=2026-11, o None si falta o no es válido."""
-    try:
-        anio, mes = (int(parte) for parte in request.GET.get('mes', '').split('-'))
-        date(anio, mes, 1)
-    except ValueError:
-        return None
-    return anio, mes
+    return leer_mes(request.GET.get('mes', ''))
 
 
 def servicio_pedido(request):
@@ -167,7 +156,6 @@ class MisCitasView(ClienteRequeridoMixin, TemplateView):
             'mascotas': mascotas,
             'mascota_elegida': elegida,
             'hoy': timezone.localdate(),
-            'ahora': timezone.now(),
             'promedio_dado': CalificacionService.promedio_dado_por(self.request.user),
             'estrellas': sorted(TEXTO_ESTRELLAS.items(), reverse=True),
         })
@@ -180,11 +168,10 @@ class CancelarCitaView(ClienteRequeridoMixin, View):
     def post(self, request, pk):
         cita = get_object_or_404(CitaService.de_las_mascotas_de(request.user), pk=pk)
         try:
-            AgendaService.cancelar(cita)
+            AgendaService.cancelar(cita, cancelada_por=request.user)
         except ValidationError as error:
             messages.error(request, error.messages[0])
         else:
-            anunciar_al_confirmar(cita_cancelada, cita, cancelada_por=request.user)
             messages.success(request, f'Se canceló la cita de {cita.mascota}. El horario quedó libre.')
         return redirect('citas:mis_citas')
 
@@ -229,7 +216,6 @@ class ReprogramarCitaView(ClienteRequeridoMixin, CitaDelClienteMixin, FormView):
             form.add_error(None, error)
             return self.form_invalid(form)
 
-        anunciar_al_confirmar(cita_reprogramada, cita, inicio_anterior=anterior)
         nueva = timezone.localtime(cita.inicio)
         messages.success(
             self.request,

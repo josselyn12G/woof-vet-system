@@ -32,7 +32,7 @@ class MiCuentaView(LoginRequiredMixin, UpdateView):
         if cambio_el_correo:
             form.instance.correo_verificado = False
         respuesta = super().form_valid(form)
-        if cambio_el_correo and enviar_verificacion(self.request, self.object):
+        if cambio_el_correo and enviar_verificacion(self.object, self.request.build_absolute_uri('/')):
             messages.success(self.request, f'Guardamos tus datos. Te enviamos un enlace a {self.object.email} '
                                            'para verificar el correo nuevo.')
         else:
@@ -55,7 +55,7 @@ class ReenviarVerificacionView(LoginRequiredMixin, View):
     def post(self, request):
         if request.user.correo_verificado:
             messages.info(request, 'Tu correo ya está verificado.')
-        elif enviar_verificacion(request, request.user):
+        elif enviar_verificacion(request.user, request.build_absolute_uri('/')):
             messages.success(request, f'Te enviamos el enlace a {request.user.email}. Revisa también el spam.')
         else:
             messages.error(request, 'No pudimos enviar el correo. Inténtalo otra vez en unos minutos.')

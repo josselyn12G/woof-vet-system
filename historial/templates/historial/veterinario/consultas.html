@@ -71,7 +71,7 @@
                   <strong>{{ consulta.mascota.nombre }} · {{ consulta.diagnostico|truncatechars:48 }}</strong>
                   <span>{{ consulta.fecha|date:'j M Y' }}{% if consulta.peso_kg %} · {{ consulta.peso_kg }} kg{% endif %} · {{ consulta.prescripciones.all|length }} receta{{ consulta.prescripciones.all|length|pluralize }} · {{ consulta.vacunas_aplicadas.all|length }} vacuna{{ consulta.vacunas_aplicadas.all|length|pluralize }}</span>
                 </span>
-                <a class="hc-pastilla vet-pastilla" href="{% url 'mascotas:historial' consulta.mascota.pk %}">Historia <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+                <a class="hc-pastilla vet-pastilla" href="{% url 'historial:historia' consulta.mascota.pk %}">Historia <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
               </li>
             {% endfor %}
           </ul>
